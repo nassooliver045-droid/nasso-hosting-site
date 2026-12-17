@@ -15,7 +15,9 @@ app.post('/api/payments',(req,res)=>res.status(403).json({error:'Cobranças reai
 app.get('/admin',(req,res)=>{res.set('Cache-Control','no-store');res.sendFile(require('path').join(__dirname,'admin.html'))});
 app.use('/api/admin',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
 const inventory=require('./inventory')(app,pool,testIdentity);
+app.get('/api/webhooks/mercadopago',(req,res)=>res.json({reachable:true,method:'POST',processingEnabled:false}));
 app.post('/api/webhooks/mercadopago',async(req,res)=>{
+console.info('MP webhook: POST received; signature present='+Boolean(req.get('x-signature'))+'; request ID present='+Boolean(req.get('x-request-id'))+'; query ID present='+Boolean(req.query['data.id'])+'; body ID present='+Boolean(req.body?.data?.id));
 const secret=process.env.MP_WEBHOOK_SECRET,access=process.env.MP_ACCESS_TOKEN;
 if(!secret||!access||access===process.env.MP_TEST_ACCESS_TOKEN)return res.status(503).json({error:'Webhook não configurado.'});
 const id=req.query['data.id'],rid=req.get('x-request-id'),sig=req.get('x-signature')||'';
@@ -24,6 +26,8 @@ if(typeof id!=='string'||!/^\d{1,32}$/.test(id)||!rid||!/^[0-9a-f]{64}$/i.test(p
 const expected=crypto.createHmac('sha256',secret).update('id:'+id+';request-id:'+rid+';ts:'+parts.ts+';').digest();
 if(!crypto.timingSafeEqual(expected,Buffer.from(parts.v1,'hex'))){console.warn('MP webhook: invalid signature');return res.sendStatus(401)}
 console.info('MP webhook: signature verified');
+// Diagnostic phase only: acknowledge authenticated transport without claiming payment approval.
+if(process.env.VP_WEBHOOK_PROCESSING!=='enabled')return res.status(200).json({received:true,processingEnabled:false});
 try{
 const response=await fetch('https://api.mercadopago.com/v1/payments/'+id,{headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(10000)});
 if(response.status===404){console.info('MP webhook: signed notification, payment not found; no fulfillment');return res.status(200).json({received:true,paymentFound:false,processingEnabled:false})}
