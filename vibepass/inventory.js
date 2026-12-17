@@ -60,5 +60,24 @@ if(tickets.length!==o.qty||i.sold+o.qty>i.verified)throw Error('RECONCILIATION_R
 for(const t of tickets){await c.query('INSERT INTO vp_order_tickets(order_id,ticket_id) VALUES($1,$2)',[o.id,t.id]);await c.query("UPDATE vp_ticket_register SET status='sold' WHERE id=$1",[t.id])}
 await c.query('UPDATE vp_inventory SET sold=sold+$2 WHERE sku=$1',[o.sku,o.qty]);await c.query("UPDATE vp_reservations SET status='paid' WHERE id=$1",[r.id]);await c.query("UPDATE vp_orders SET payment_status='approved',provider_payment_id=$2,paid_at=now() WHERE id=$1",[o.id,payment.id]);await c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)',['system',o.sku,'payment_allocated',JSON.stringify({order_id:o.id,qty:o.qty})]);await c.query('COMMIT');return {allocated:o.qty}
 }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
-return {allocateConfirmedOrder};
+
+app.get('/api/checkout/quote',async(req,res)=>{try{await setup();const sku=req.query.sku,qty=Number(req.query.qty);if(typeof sku!=='string'||!Number.isInteger(qty)||qty<1||qty>6)return res.status(400).json({error:'Seleção inválida.'});const {rows:[i]}=await pool.query('SELECT sku,event_name,sector,price_cents FROM vp_inventory WHERE sku=$1',[sku]);if(!i)return res.status(404).json({error:'Evento não encontrado.'});res.json({sku:i.sku,event:i.event_name,sector:i.sector,qty,unit_cents:i.price_cents,total_cents:i.price_cents===null?null:i.price_cents*qty,checkoutEnabled:false,delivery:'Envio manual do PDF original por e-mail após confirmação do pagamento, quando as vendas forem liberadas.'})}catch(e){report(e,res)}});
+/* Private transactional checkout preparation. No public route calls this until live
+payment creation, reconciliation and refund handling have been tested. */
+async function createPendingOrder(uid,details){
+const {sku,qty,name,email,method}=details||{};
+if(typeof uid!=='string'||!uid||typeof sku!=='string'||!Number.isInteger(qty)||qty<1||qty>6||typeof name!=='string'||name.trim().length<2||name.length>120||typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!['pix','card'].includes(method))throw Error('INVALID_CHECKOUT');
+await setup();const c=await pool.connect();try{await c.query('BEGIN');
+const {rows:[i]}=await c.query('SELECT * FROM vp_inventory WHERE sku=$1 FOR UPDATE',[sku]);
+if(!i||!i.sales_enabled||!i.price_cents||sku.startsWith('shakira-'))throw Error('SALES_DISABLED');
+const {rows:[r]}=await c.query("SELECT COALESCE(sum(qty),0)::integer AS held FROM vp_reservations WHERE sku=$1 AND status='held' AND expires_at>now()",[sku]);
+const {rows:[t]}=await c.query("SELECT count(*)::integer AS n FROM vp_ticket_register WHERE sku=$1 AND status='available'",[sku]);
+if(Math.min(i.verified-i.sold,t.n)-r.held<qty)throw Error('INSUFFICIENT_STOCK');
+const reservation=crypto.randomUUID(),order=crypto.randomUUID();
+await c.query("INSERT INTO vp_reservations(id,sku,uid,qty,unit_cents,status,expires_at) VALUES($1,$2,$3,$4,$5,'held',now()+interval '15 minutes')",[reservation,sku,uid,qty,i.price_cents]);
+await c.query("INSERT INTO vp_orders(id,reservation_id,buyer_uid,buyer_name,buyer_email,sku,qty,unit_cents,payment_method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",[order,reservation,uid,name.trim(),email.trim(),sku,qty,i.price_cents,method]);
+await c.query('COMMIT');return {id:order,reservation_id:reservation,total_cents:i.price_cents*qty,payment_status:'pending'};
+}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
+
+return {allocateConfirmedOrder,createPendingOrder};
 };
