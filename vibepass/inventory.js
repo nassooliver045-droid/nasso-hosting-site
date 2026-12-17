@@ -79,5 +79,17 @@ await c.query("INSERT INTO vp_orders(id,reservation_id,buyer_uid,buyer_name,buye
 await c.query('COMMIT');return {id:order,reservation_id:reservation,total_cents:i.price_cents*qty,payment_status:'pending'};
 }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
 
-return {allocateConfirmedOrder,createPendingOrder};
+// Cancel only unpaid reservations without any linked order. An order with
+// possible payment exposure must be reconciled with the provider first.
+async function cancelUnusedReservation(uid,id){
+await setup();const c=await pool.connect();try{await c.query('BEGIN');
+const {rows:[base]}=await c.query('SELECT sku FROM vp_reservations WHERE id=$1 AND uid=$2',[id,uid]);if(!base)throw Error('RESERVATION_NOT_FOUND');
+await c.query('SELECT sku FROM vp_inventory WHERE sku=$1 FOR UPDATE',[base.sku]);
+const {rows:[r]}=await c.query('SELECT * FROM vp_reservations WHERE id=$1 AND uid=$2 FOR UPDATE',[id,uid]);if(!r)throw Error('RESERVATION_NOT_FOUND');
+const linked=await c.query('SELECT id FROM vp_orders WHERE reservation_id=$1',[id]);if(linked.rowCount||r.status==='paid')throw Error('RECONCILIATION_REQUIRED');
+if(r.status==='held'){await c.query("UPDATE vp_reservations SET status=CASE WHEN expires_at<=now() THEN 'expired' ELSE 'cancelled' END WHERE id=$1",[id]);await c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)',[uid,r.sku,'reservation_released',JSON.stringify({reservation_id:id})]);}
+await c.query('COMMIT');return {ok:true};
+}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
+app.post('/api/inventory/reservations/:id/cancel',async(req,res)=>{try{const uid=await identity(req);const id=req.params.id;if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return res.sendStatus(400);res.json(await cancelUnusedReservation(uid,id));}catch(e){if(e.message==='RESERVATION_NOT_FOUND')return res.sendStatus(404);if(e.message==='RECONCILIATION_REQUIRED')return res.status(409).json({error:'Pedido exige conciliação financeira antes de liberar a reserva.'});report(e,res)}});
+return {allocateConfirmedOrder,createPendingOrder,cancelUnusedReservation};
 };
