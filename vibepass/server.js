@@ -20,12 +20,14 @@ const secret=process.env.MP_WEBHOOK_SECRET,access=process.env.MP_ACCESS_TOKEN;
 if(!secret||!access||access===process.env.MP_TEST_ACCESS_TOKEN)return res.status(503).json({error:'Webhook não configurado.'});
 const id=req.query['data.id'],rid=req.get('x-request-id'),sig=req.get('x-signature')||'';
 const parts=Object.fromEntries(sig.split(',').map(s=>s.trim().split('=')));
-if(typeof id!=='string'||!/^\d{1,32}$/.test(id)||!rid||!/^[0-9a-f]{64}$/i.test(parts.v1||'')||!/^\d{10,13}$/.test(parts.ts||''))return res.sendStatus(401);
+if(typeof id!=='string'||!/^\d{1,32}$/.test(id)||!rid||!/^[0-9a-f]{64}$/i.test(parts.v1||'')||!/^\d{10,13}$/.test(parts.ts||'')){console.warn('MP webhook: missing or invalid signature fields');return res.sendStatus(401)}
 const expected=crypto.createHmac('sha256',secret).update('id:'+id+';request-id:'+rid+';ts:'+parts.ts+';').digest();
-if(!crypto.timingSafeEqual(expected,Buffer.from(parts.v1,'hex')))return res.sendStatus(401);
+if(!crypto.timingSafeEqual(expected,Buffer.from(parts.v1,'hex'))){console.warn('MP webhook: invalid signature');return res.sendStatus(401)}
+console.info('MP webhook: signature verified');
 try{
 const response=await fetch('https://api.mercadopago.com/v1/payments/'+id,{headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(10000)});
-if(!response.ok)return res.sendStatus(503);
+if(response.status===404){console.info('MP webhook: signed notification, payment not found; no fulfillment');return res.status(200).json({received:true,paymentFound:false,processingEnabled:false})}
+if(!response.ok){console.warn('MP webhook: provider lookup HTTP '+response.status);return res.sendStatus(503);}
 const p=await response.json();
 if(String(p.id)!==id||p.live_mode!==true)return res.sendStatus(200);
 if(typeof p.external_reference!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(p.external_reference))return res.sendStatus(200);
