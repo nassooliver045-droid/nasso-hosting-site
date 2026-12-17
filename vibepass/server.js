@@ -14,5 +14,24 @@ app.get('/api/payments/test/:id',async(req,res)=>{try{const uid=await testIdenti
 app.post('/api/payments',(req,res)=>res.status(403).json({error:'Cobranças reais desativadas.'}));
 app.get('/admin',(req,res)=>{res.set('Cache-Control','no-store');res.sendFile(require('path').join(__dirname,'admin.html'))});
 app.use('/api/admin',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
-require('./inventory')(app,pool,testIdentity);
+const inventory=require('./inventory')(app,pool,testIdentity);
+app.post('/api/webhooks/mercadopago',async(req,res)=>{
+const secret=process.env.MP_WEBHOOK_SECRET,access=process.env.MP_ACCESS_TOKEN;
+if(!secret||!access||access===process.env.MP_TEST_ACCESS_TOKEN)return res.status(503).json({error:'Webhook não configurado.'});
+const id=req.query['data.id'],rid=req.get('x-request-id'),sig=req.get('x-signature')||'';
+const parts=Object.fromEntries(sig.split(',').map(s=>s.trim().split('=')));
+if(typeof id!=='string'||!/^\d{1,32}$/.test(id)||!rid||!/^[0-9a-f]{64}$/i.test(parts.v1||'')||!/^\d{10,13}$/.test(parts.ts||''))return res.sendStatus(401);
+const expected=crypto.createHmac('sha256',secret).update('id:'+id+';request-id:'+rid+';ts:'+parts.ts+';').digest();
+if(!crypto.timingSafeEqual(expected,Buffer.from(parts.v1,'hex')))return res.sendStatus(401);
+try{
+const response=await fetch('https://api.mercadopago.com/v1/payments/'+id,{headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(10000)});
+if(!response.ok)return res.sendStatus(503);
+const p=await response.json();
+if(String(p.id)!==id||p.live_mode!==true)return res.sendStatus(200);
+if(typeof p.external_reference!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(p.external_reference))return res.sendStatus(200);
+// In this deployment only authenticated notifications are checked. No real order
+// fulfillment or charges until checkout, reconciliation and refund handling are ready.
+return res.status(200).json({received:true,processingEnabled:false});
+}catch(e){return res.sendStatus(503)}
+});
 app.get('/healthz',(req,res)=>res.send('ok'));app.listen(process.env.PORT||3000);
