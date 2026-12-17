@@ -1,1 +1,13 @@
-{"name":"vibepass","private":true,"version":"1.0.0","scripts":{"start":"node server.js"},"dependencies":{"express":"^4.21.2","pg":"^8.13.1"}}
+{
+  "name": "vibepass",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "qrcode": "^1.5.4"
+  }
+}
