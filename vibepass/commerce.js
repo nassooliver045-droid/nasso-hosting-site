@@ -250,7 +250,11 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     const o = await loadOrder(orderId); if (!o) throw Error('ORDER_NOT_FOUND');
     if (!o.provider_payment_id) return { payment_status: o.payment_status, providerLinked: false };
     const p = await mp('GET', '/v1/orders/' + encodeURIComponent(o.provider_payment_id));
-    return applyProvider(orderId, p, source, { force: true, ...opts });
+    const result = await applyProvider(orderId, p, source, { force: true, ...opts });
+    const providerStatus = String(p?.status || '').slice(0, 40);
+    const providerDetail = String(p?.status_detail || '').slice(0, 60);
+    if (source === 'admin' && o.commerce_mode === 'sandbox') log.info('[commerce] sandbox reconciliation ' + JSON.stringify({ providerStatus, providerDetail, result: result.payment_status }));
+    return { ...result, provider_status: providerStatus, provider_status_detail: providerDetail };
   }
 
   async function refundOrder(orderId, actor, reason) {
