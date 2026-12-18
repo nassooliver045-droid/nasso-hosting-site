@@ -23,7 +23,7 @@ function readiness(env, hasDb) {
   if (!['sandbox', 'live'].includes(requested)) return { mode: 'off', enabled: false, blockers: ['VP_COMMERCE_MODE inválido'] };
   const mode = requested, blockers = [];
   if (!hasDb) blockers.push('DATABASE_URL ausente');
-  for (const k of ['VP_ADMIN_UID', 'MP_WEBHOOK_SECRET', 'VP_SELLER_LEGAL_NAME', 'VP_SELLER_TAX_ID', 'VP_SUPPORT_EMAIL', 'VP_TERMS_URL', 'VP_PRIVACY_URL', 'VP_REFUND_POLICY_URL'])
+  for (const k of ['VP_ADMIN_UID', 'MP_WEBHOOK_SECRET', ...(mode === 'live' ? ['VP_SELLER_LEGAL_NAME', 'VP_SELLER_TAX_ID', 'VP_SUPPORT_EMAIL', 'VP_TERMS_URL', 'VP_PRIVACY_URL', 'VP_REFUND_POLICY_URL'] : [])])
     if (!String(env[k] || '').trim()) blockers.push(k + ' ausente');
   const testToken = String(env.MP_TEST_ACCESS_TOKEN || '').trim(), liveToken = String(env.MP_ACCESS_TOKEN || '').trim();
   let token = '', publicKey = '';
@@ -305,7 +305,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
   /* ---------- rotas ---------- */
   const publicConfig = () => {
     const st = state();
-    return { enabled: st.enabled, mode: st.mode, publicKey: st.enabled ? st.publicKey : null, methods: ['pix', 'card'], termsVersion: env.VP_TERMS_VERSION || '2026-12', disclosure: DISCLOSURE,
+    return { enabled: st.enabled, mode: st.mode, publicKey: st.enabled ? st.publicKey : null, methods: ['pix', 'card'], termsVersion: env.VP_TERMS_VERSION || '2026-12', disclosure: st.mode === 'sandbox' ? 'HOMOLOGAÇÃO — apenas pagamentos e ingressos fictícios. Nenhuma entrega real. ' + DISCLOSURE : DISCLOSURE,
       seller: { legalName: env.VP_SELLER_LEGAL_NAME || null, taxId: env.VP_SELLER_TAX_ID || null, supportEmail: env.VP_SUPPORT_EMAIL || null },
       links: { terms: env.VP_TERMS_URL || null, privacy: env.VP_PRIVACY_URL || null, refunds: env.VP_REFUND_POLICY_URL || null },
       reason: st.enabled ? null : 'Vendas ainda não liberadas.' };
@@ -334,13 +334,14 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     const { rows: [i] } = await pool.query('SELECT sku,event_name,sector,price_cents,sales_enabled FROM vp_inventory WHERE sku=$1', [sku]);
     if (!i) return res.status(404).json({ error: 'Evento não encontrado.' });
     res.json({ sku: i.sku, event: i.event_name, sector: i.sector, qty, unit_cents: i.price_cents, total_cents: i.price_cents === null ? null : i.price_cents * qty,
-      checkoutEnabled: state().enabled && i.sales_enabled && !!i.price_cents && !inventory.blockedSku(i.sku), disclosure: DISCLOSURE,
-      delivery: 'Envio manual do PDF original por e-mail após confirmação do pagamento, quando as vendas forem liberadas.' });
+      checkoutEnabled: state().enabled && i.sales_enabled && !!i.price_cents && !inventory.blockedSku(i.sku), disclosure: state().mode === 'sandbox' ? 'HOMOLOGAÇÃO — apenas pagamentos e ingressos fictícios. Nenhuma entrega real. ' + DISCLOSURE : DISCLOSURE,
+      delivery: state().mode === 'sandbox' ? 'Sem entrega de ingressos reais.' : 'Envio manual do PDF original por e-mail após confirmação do pagamento, quando as vendas forem liberadas.' });
   }));
 
   app.post('/api/checkout/orders', route(async (req, res) => {
     const st = state(); if (!st.enabled) throw Error('COMMERCE_DISABLED');
     const uid = await identity(req), d = req.body || {};
+    if (st.mode === 'sandbox' && env.VP_SANDBOX_ADMIN_ONLY === 'enabled' && uid !== env.VP_ADMIN_UID) throw Error('ADMIN_REQUIRED');
     if (d.acceptedTerms !== true || d.termsVersion !== (env.VP_TERMS_VERSION || '2026-12')) return res.status(400).json({ error: 'É necessário aceitar os termos e o aviso de revendedor independente.' });
     if (d.method === 'card' && (typeof d.token !== 'string' || d.token.length < 8 || d.token.length > 200 || !Number.isInteger(d.installments) || d.installments < 1 || d.installments > 12 || !CARD_BRANDS.includes(d.payment_method_id))) throw Error('INVALID_CHECKOUT');
     const order = await createPendingOrder(uid, { sku: d.sku, qty: d.qty, name: d.name, email: d.email, method: d.method, requestId: d.requestId, termsVersion: d.termsVersion, mode: st.mode });
@@ -349,7 +350,10 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     const body = { type: 'online', processing_mode: 'automatic', total_amount: money(order.total_cents), external_reference: order.id,
       payer: { email: String(d.email).trim(), first_name: first.slice(0, 60), ...(rest.length ? { last_name: rest.join(' ').slice(0, 60) } : {}) },
       transactions: { payments: [{ amount: money(order.total_cents), payment_method: { id: 'pix', type: 'bank_transfer' } }] } };
-    if (d.method === 'pix') body.transactions.payments[0].expiration_time = 'PT30M';
+    if (d.method === 'pix') {
+      body.transactions.payments[0].expiration_time = 'PT30M';
+      if (st.mode === 'sandbox' && env.VP_SANDBOX_ADMIN_ONLY === 'enabled') body.payer = { email: 'test_payer@example.com', first_name: 'APRO' };
+    }
     else {
       body.transactions.payments[0].payment_method = { id: d.payment_method_id, type: 'credit_card', token: d.token, installments: d.installments };
       if (d.identification && ['CPF', 'CNPJ'].includes(d.identification.type) && /^\d{11,14}$/.test(d.identification.number || '')) body.payer.identification = { type: d.identification.type, number: d.identification.number };

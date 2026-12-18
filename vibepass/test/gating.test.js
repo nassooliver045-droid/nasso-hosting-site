@@ -27,6 +27,7 @@ test('readiness live: exige token APP_USR diferente do de teste, rótulo product
 test('readiness sandbox: só em staging, nunca com token de produção', () => {
   const sb = { ...base, VP_COMMERCE_MODE: 'sandbox', VP_ENV_LABEL: 'staging', MP_TEST_ACCESS_TOKEN: 'TEST-abc', MP_TEST_PUBLIC_KEY: 'TEST-pk' };
   assert.equal(readiness(sb, true).enabled, true);
+  assert.equal(readiness({...sb, VP_SELLER_LEGAL_NAME:'', VP_SELLER_TAX_ID:'', VP_SUPPORT_EMAIL:'', VP_TERMS_URL:'', VP_PRIVACY_URL:'', VP_REFUND_POLICY_URL:''}, true).enabled, true);
   assert.equal(readiness({ ...sb, VP_ENV_LABEL: 'production' }, true).enabled, false);
   assert.equal(readiness({ ...sb, MP_ACCESS_TOKEN: 'TEST-abc' }, true).enabled, false);
   assert.equal(readiness({ ...sb, MP_TEST_ACCESS_TOKEN: 'lixo' }, true).enabled, false);
@@ -85,4 +86,12 @@ test('HTTP: cabeçalhos de segurança e origem inválida em POST', async () => {
   assert.ok(r.headers['strict-transport-security']);
   const bad = await app.api('POST', '/api/checkout/orders', { uid: 'u', body: {}, headers: { Origin: 'https://evil.example' } });
   assert.equal(bad.status, 403);
+});
+
+
+test('sandbox administrativo bloqueia criação por usuários externos', async () => {
+  await withEnv({ VP_SANDBOX_ADMIN_ONLY: 'enabled' }, async () => {
+    const r = await buy(app, 'comprador-sem-acesso');
+    assert.equal(r.status,403);
+  });
 });
