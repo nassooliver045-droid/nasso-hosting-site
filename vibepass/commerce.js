@@ -42,6 +42,26 @@ function readiness(env, hasDb) {
   return { mode, enabled: blockers.length === 0, blockers, token, publicKey };
 }
 
+// Orders API does not always include live_mode (documented sandbox Pix response).
+// Only accept missing mode in isolated, admin-only synthetic checkout, with strong
+// provider evidence, or a previously verified binding for the same order.
+function providerModeMatches(p, o, env, mode) {
+  if (p?.live_mode !== undefined) return p.live_mode === (mode === 'live');
+  if (mode !== 'sandbox' || !require('./sandbox-fixture').allowed(env) ||
+      o.sku !== require('./sandbox-fixture').SKU || o.commerce_mode !== 'sandbox') return false;
+  const id = String(p?.id || '');
+  if (/^ORDTST[A-Z0-9]+$/i.test(id)) return true;
+  const method = p?.transactions?.payments?.[0]?.payment_method;
+  if (method?.id === 'pix' && method?.type === 'bank_transfer') {
+    try {
+      const url = new URL(method.ticket_url);
+      if (url.protocol === 'https:' && url.hostname === 'www.mercadopago.com.br' &&
+          /^\/sandbox\/payments\/[^/]+\/ticket$/.test(url.pathname)) return true;
+    } catch {}
+  }
+  return !!o.provider_payment_id && o.provider_payment_id.toLowerCase() === id.toLowerCase();
+}
+
 /* Classificação fail-closed do status do pedido no provedor. Status desconhecido nunca libera ingresso. */
 function classify(p) {
   const s = String(p?.status || '').toLowerCase(), pays = p?.transactions?.payments;
@@ -117,7 +137,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
 
   /* ---------- máquina de estados: único ponto que altera dinheiro/estoque a partir do provedor ---------- */
   async function applyProvider(orderId, p, source, opts = {}) {
-    const st = state(), expectLive = st.mode === 'live';
+    const st = state();
     const kind = classify(p);
     const eventKey = sha256([p?.id, p?.status, p?.status_detail || ''].join('|'));
     await setup();
@@ -134,9 +154,14 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
       const { rows: [inv] } = await c.query('SELECT * FROM vp_inventory WHERE sku=$1 FOR UPDATE', [base.sku]);
       const { rows: [o] } = await c.query('SELECT * FROM vp_orders WHERE id=$1 FOR UPDATE', [orderId]);
       const pid = String(p?.id || '');
-      if (!PROVIDER_ID.test(pid) || p.external_reference !== o.id || p.live_mode !== expectLive || (o.commerce_mode && o.commerce_mode !== st.mode) ||
-          (o.provider_payment_id && o.provider_payment_id.toLowerCase() !== pid.toLowerCase()) || (p.currency && p.currency !== 'BRL'))
+      const checks = { id: PROVIDER_ID.test(pid), reference: p.external_reference === o.id,
+        mode: providerModeMatches(p, o, env, st.mode), orderMode: !o.commerce_mode || o.commerce_mode === st.mode,
+        binding: !o.provider_payment_id || o.provider_payment_id.toLowerCase() === pid.toLowerCase(),
+        currency: !p.currency || p.currency === 'BRL' };
+      if (Object.values(checks).some(v => !v)) {
+        warn('provider mismatch', { checks, modeField: p.live_mode === undefined ? 'absent' : typeof p.live_mode, testId: /^ORDTST/i.test(pid) });
         throw Error('PROVIDER_MISMATCH');
+      }
       const { rows: [r] } = await c.query('SELECT *,expires_at>now() AS active FROM vp_reservations WHERE id=$1 FOR UPDATE', [o.reservation_id]);
       const audit = (action, details) => c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)', ['system', o.sku, action, JSON.stringify({ order_id: o.id, source, ...details })]);
       await c.query('UPDATE vp_orders SET provider_payment_id=COALESCE(provider_payment_id,$2), provider_status=$3, updated_at=now() WHERE id=$1', [o.id, pid, String(p.status || '').slice(0, 40)]);
@@ -323,7 +348,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     const uid = await identity(req); if (!UUID.test(req.params.id)) throw Error('ORDER_NOT_FOUND');
     const o = await loadOrder(req.params.id); if (!o || o.buyer_uid !== uid) throw Error('ORDER_NOT_FOUND'); return o;
   };
-  const pixView = p => { const d = p?.transactions?.payments?.[0]?.payment_method || {}; return d.qr_code ? { qr_code: d.qr_code, qr_code_base64: d.qr_code_base64 || null, ticket_url: d.ticket_url || null } : null; };
+  const pixView = async p => { const d = p?.transactions?.payments?.[0]?.payment_method || {}; if (!d.qr_code) return null; const qr = d.qr_code_base64 || (await require('qrcode').toDataURL(d.qr_code)).split(',')[1]; return { qr_code: d.qr_code, qr_code_base64: qr, ticket_url: d.ticket_url || null }; };
   const orderView = (o, extra = {}) => ({ id: o.id, payment_status: o.payment_status, delivery_status: o.delivery_status, qty: o.qty, total_cents: o.qty * o.unit_cents, payment_method: o.payment_method, ...extra });
 
   app.get('/api/checkout/config', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(publicConfig()); });
@@ -368,7 +393,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     const r = await applyProvider(order.id, p, 'create', { force: true });
     const o = await loadOrder(order.id);
     if (r.payment_status === 'rejected') return res.status(402).json({ error: 'Pagamento não aprovado.', order_id: o.id, payment_status: o.payment_status });
-    res.status(r.payment_status === 'pending' ? 202 : 200).json(orderView(o, { expires_at: order.expires_at, pix: d.method === 'pix' ? pixView(p) : null }));
+    res.status(r.payment_status === 'pending' ? 202 : 200).json(orderView(o, { expires_at: order.expires_at, pix: d.method === 'pix' ? await pixView(p) : null }));
   }));
 
   const lastCheck = new Map();
@@ -376,7 +401,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     const o0 = await own(req); let o = o0, pix = null;
     if (['pending', 'late_review', 'review'].includes(o.payment_status) && o.provider_payment_id && state().enabled && Date.now() - (lastCheck.get(o.id) || 0) > 4000) {
       lastCheck.set(o.id, Date.now()); if (lastCheck.size > 5000) lastCheck.clear();
-      try { const p = await mp('GET', '/v1/orders/' + encodeURIComponent(o.provider_payment_id)); await applyProvider(o.id, p, 'poll'); o = await loadOrder(o.id); if (o.payment_status === 'pending' && o.payment_method === 'pix') pix = pixView(p); } catch (e) { warn('poll falhou', { code: e.message }); }
+      try { const p = await mp('GET', '/v1/orders/' + encodeURIComponent(o.provider_payment_id)); await applyProvider(o.id, p, 'poll'); o = await loadOrder(o.id); if (o.payment_status === 'pending' && o.payment_method === 'pix') pix = await pixView(p); } catch (e) { warn('poll falhou', { code: e.message }); }
     }
     res.set('Cache-Control', 'no-store'); res.json(orderView(o, { pix }));
   }));
@@ -425,3 +450,5 @@ module.exports.readiness = readiness;
 module.exports.classify = classify;
 module.exports.DISCLOSURE = DISCLOSURE;
 module.exports.LIVE_ACK = LIVE_ACK;
+
+module.exports.providerModeMatches = providerModeMatches;
