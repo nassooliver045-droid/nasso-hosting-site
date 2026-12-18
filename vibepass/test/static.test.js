@@ -33,3 +33,13 @@ test('layout/funcionalidades existentes: laboratório de teste e endpoints legad
   assert.equal((await app.api('POST', '/api/payments', { uid: 'u', body: {} })).status, 403);
   assert.equal((await app.api('GET', '/healthz')).raw, 'ok');
 });
+
+
+test('checkout e laboratório usam a API do próprio servidor, inclusive homologação', async () => {
+  const home = await app.api('GET', '/');
+  assert.match(home.raw, /<meta name="vp-api-host" content="same-origin">/);
+  assert.match(home.raw, /VP_API_ORIGIN\+'\/\?checkoutPreview=/);
+  assert.match(home.raw, /VP_API_ORIGIN\+'\/\?pagamento=teste/);
+  assert.doesNotMatch(home.raw, /location\.hostname!==['"]vibepass-contas\.onrender\.com/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), /<meta name="vp-api-host" content="static">/);
+});
