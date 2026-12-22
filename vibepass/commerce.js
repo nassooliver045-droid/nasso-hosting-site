@@ -390,10 +390,10 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
   app.get('/api/checkout/quote', route(async (req, res) => {
     await setup(); const sku = req.query.sku, qty = Number(req.query.qty);
     if (typeof sku !== 'string' || !Number.isInteger(qty) || qty < 1 || qty > 6) return res.status(400).json({ error: 'Seleção inválida.' });
-    const { rows: [i] } = await pool.query('SELECT sku,event_name,sector,price_cents,sales_enabled FROM vp_inventory WHERE sku=$1', [sku]);
+    const { rows: [i] } = await pool.query('SELECT i.sku,i.event_name,i.sector,i.price_cents,i.sales_enabled,GREATEST(0,LEAST(i.verified-i.sold,(SELECT count(*)::integer FROM vp_ticket_register t WHERE t.sku=i.sku AND t.status=\'available\' AND NOT EXISTS(SELECT 1 FROM vp_order_tickets a WHERE a.ticket_id=t.id)))-COALESCE((SELECT sum(r.qty)::integer FROM vp_reservations r WHERE r.sku=i.sku AND r.status=\'held\' AND r.expires_at>now()),0)) AS available FROM vp_inventory i WHERE i.sku=$1', [sku]);
     if (!i) return res.status(404).json({ error: 'Evento não encontrado.' });
     res.json({ sku: i.sku, event: i.event_name, sector: i.sector, qty, unit_cents: i.price_cents, total_cents: i.price_cents === null ? null : i.price_cents * qty,
-      checkoutEnabled: checkoutState().enabled && i.sales_enabled && !!i.price_cents && !inventory.blockedSku(i.sku), disclosure: state().mode === 'sandbox' ? 'HOMOLOGAÇÃO — apenas pagamentos e ingressos fictícios. Nenhuma entrega real. ' + DISCLOSURE : DISCLOSURE,
+      checkoutEnabled: checkoutState().enabled && i.sales_enabled && !!i.price_cents && i.available >= qty && !inventory.blockedSku(i.sku), disclosure: state().mode === 'sandbox' ? 'HOMOLOGAÇÃO — apenas pagamentos e ingressos fictícios. Nenhuma entrega real. ' + DISCLOSURE : DISCLOSURE,
       delivery: state().mode === 'sandbox' ? 'Sem entrega de ingressos reais.' : 'Envio manual do PDF original por e-mail após confirmação do pagamento, quando as vendas forem liberadas.' });
   }));
 
