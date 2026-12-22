@@ -103,6 +103,8 @@ test('HTTP: pedido real permanece bloqueado mesmo com todas as chaves e dados pr
     const config = await app.api('GET', '/api/checkout/config');
     assert.equal(config.json.enabled, false);
     assert.equal(config.json.publicKey, null);
+    const quote = await app.api('GET', '/api/checkout/quote?sku=amore&qty=1');
+    assert.equal(quote.status, 200); assert.equal(quote.json.checkoutEnabled, false);
     assert.equal((await buy(app, 'comprador-1')).status, 503);
     assert.equal((await app.pool.query('SELECT count(*)::int n FROM vp_orders')).rows[0].n, 0);
     assert.equal(app.fake.calls.length, 0);
