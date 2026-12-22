@@ -48,6 +48,9 @@ await c.query(`CREATE TABLE IF NOT EXISTS vp_pdf_reviews(candidate_id uuid PRIMA
 await require('./commerce-schema')(c);
 for(const row of initial)await c.query('INSERT INTO vp_inventory(sku,event_name,sector,price_cents,declared) VALUES($1,$2,$3,$4,$5) ON CONFLICT(sku) DO NOTHING',row);
 await sandboxFixture.seed(c);
+await sandboxFixture.seed(c);
+await c.query("UPDATE vp_inventory SET sales_enabled = true WHERE verified > 0 AND price_cents IS NOT NULL");
+await c.query('COMMIT');                                                         
 await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}})().catch(e=>{init=null;throw e});return init}
 async function admin(req){const uid=await identity(req);if(!process.env.VP_ADMIN_UID||uid!==process.env.VP_ADMIN_UID)throw Error('ADMIN_REQUIRED');return uid}
 const report=(e,res)=>res.status(e.message==='ADMIN_REQUIRED'?403:e.message==='LOGIN_REQUIRED'?401:503).json({error:e.message==='ADMIN_REQUIRED'?'Acesso administrativo não autorizado.':e.message==='LOGIN_REQUIRED'?'Faça login.':'Estoque indisponível. Verifique a configuração do banco de dados.'});
