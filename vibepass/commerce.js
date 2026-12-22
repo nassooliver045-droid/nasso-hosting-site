@@ -62,6 +62,29 @@ function providerModeMatches(p, o, env, mode) {
   return !!o.provider_payment_id && o.provider_payment_id.toLowerCase() === id.toLowerCase();
 }
 
+// Read-only preflight: never creates orders, returns credentials, or enables commerce.
+async function productionPreflight({ env, hasDb, fetchImpl = fetch, mpBase = 'https://api.mercadopago.com' }) {
+  const prospective = readiness({ ...env, VP_COMMERCE_MODE: 'live' }, hasDb);
+  const result = { mode: env.VP_COMMERCE_MODE || 'off', blockers: prospective.blockers,
+    provider: 'not_checked', pix: false, card: false, productionModeVerified: false };
+  const token = String(env.MP_ACCESS_TOKEN || '').trim();
+  if (env.VP_ENV_LABEL !== 'production' || !/^APP_USR-/.test(token) ||
+      token === String(env.MP_TEST_ACCESS_TOKEN || '').trim()) return result;
+  try {
+    const response = await fetchImpl(mpBase + '/v1/payment_methods', {
+      method: 'GET', headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      redirect: 'error', signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) { result.provider = 'http_' + response.status; return result; }
+    const methods = await response.json();
+    if (!Array.isArray(methods)) { result.provider = 'invalid_response'; return result; }
+    result.provider = 'authenticated';
+    result.pix = methods.some(m => m?.id === 'pix' && m?.payment_type_id === 'bank_transfer' && m?.status === 'active');
+    result.card = methods.some(m => m?.payment_type_id === 'credit_card' && m?.status === 'active');
+  } catch { result.provider = 'unavailable'; }
+  return result;
+}
+
 /* Classificação fail-closed do status do pedido no provedor. Status desconhecido nunca libera ingresso. */
 function classify(p) {
   const s = String(p?.status || '').toLowerCase(), pays = p?.transactions?.payments;
@@ -426,6 +449,11 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     await requireAdmin(req); const st = state();
     res.json({ mode: st.mode, enabled: st.enabled, blockers: st.blockers, lateAutoRefund: env.VP_LATE_AUTO_REFUND === 'enabled', webhookProcessing: st.enabled });
   }));
+  app.post('/api/admin/commerce/preflight', route(async (req, res) => {
+    await requireAdmin(req);
+    res.set('Cache-Control', 'no-store');
+    res.json(await productionPreflight({ env, hasDb: !!pool, fetchImpl, mpBase }));
+  }));
   app.post('/api/admin/commerce/sweep', route(async (req, res) => { await requireAdmin(req); res.json(await sweep()); }));
   app.post('/api/admin/orders/:id/reconcile', route(async (req, res) => { const { o } = await adminOrder(req); if (!state().enabled) throw Error('COMMERCE_DISABLED'); res.json(await reconcile(o.id, 'admin')); }));
   app.post('/api/admin/orders/:id/refund', route(async (req, res) => {
@@ -456,3 +484,5 @@ module.exports.DISCLOSURE = DISCLOSURE;
 module.exports.LIVE_ACK = LIVE_ACK;
 
 module.exports.providerModeMatches = providerModeMatches;
+
+module.exports.productionPreflight = productionPreflight;
