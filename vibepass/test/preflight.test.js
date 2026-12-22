@@ -8,7 +8,7 @@ test('preflight is read-only and redacted, even with checkout off',async()=>{
  assert.equal(url,'https://api.mercadopago.com/v1/payment_methods');assert.equal(options.method,'GET');assert.equal(options.body,undefined);assert.equal(options.redirect,'error');
  return {ok:true,json:async()=>[{id:'pix',payment_type_id:'bank_transfer',status:'active'},{id:'visa',payment_type_id:'credit_card',status:'active',secret:'never return'}]};
  }});
- assert.equal(r.mode,'off');assert.equal(r.provider,'authenticated');assert.equal(r.pix,true);assert.equal(r.card,true);assert.equal(r.productionModeVerified,false);assert.ok(r.blockers.some(x=>x.includes('VP_LIVE_ACK')));assert.doesNotMatch(JSON.stringify(r),/APP_USR|never return/);assert.equal(env.VP_COMMERCE_MODE,'off');
+ assert.equal(r.mode,'off');assert.equal(r.provider,'authenticated');assert.equal(r.pix,true);assert.equal(r.card,true);assert.equal(r.productionModeVerified,false);assert.ok(r.blockers.some(x=>x.includes('validação independente')));assert.doesNotMatch(JSON.stringify(r),/APP_USR|never return/);assert.equal(env.VP_COMMERCE_MODE,'off');
 });
 test('preflight never uses staging/matching/unconfigured tokens',async()=>{
  for(const e of [{...env,VP_ENV_LABEL:'staging'},{...env,MP_TEST_ACCESS_TOKEN:env.MP_ACCESS_TOKEN},{...env,MP_ACCESS_TOKEN:''}]){
