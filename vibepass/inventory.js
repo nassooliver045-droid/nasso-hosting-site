@@ -12,7 +12,24 @@ const initial=[
 ['shakira-pit02','Shakira — Balneário Camboriú','Pit 02',181200,200],
 ['shakira-pit01','Shakira — Balneário Camboriú','Pit 01',241200,200],
 ['shakira-lounge','Shakira — Balneário Camboriú','Lounge / Backstage',337200,200],
-['shakira-camarote','Shakira — Balneário Camboriú','Camarote Corporativo',null,200]
+['shakira-camarote','Shakira — Balneário Camboriú','Camarote Corporativo',null,200],
+// Eventos de referência: cadastro vazio, sem preço ou ingresso verificado.
+["sympla-3668006","Rock Natal — Especial Evanescence e Pitty","Geral",null,0],
+["sympla-3668416","Amanda em Casa — Os Hawaianos","Geral",null,0],
+["sympla-3668028","Suel + Dinho Luz na Batuq","Geral",null,0],
+["sympla-3674004","Rico Baldacci & Mattias Nilsson — JazzB","Geral",null,0],
+["sympla-3661341","Nando do Acordeon no Canto da Ema","Geral",null,0],
+["sympla-3657725","Samba no Flow — Gabriel Bernardo","Geral",null,0],
+["sympla-3677026","Kate canta Pitty","Geral",null,0],
+["sympla-3682233","Terça-feira Maneira","Geral",null,0],
+["sympla-3661111","Pré-Réveillon Rock — Banda Kruger","Geral",null,0],
+["sympla-3543836","Réveillon SAL","Geral",null,0],
+["sympla-3597816","Réveillon da Pracinha Ipanema","Geral",null,0],
+["sympla-3601599","Réveillon Eu Tu Eles 2027","Geral",null,0],
+["sympla-3659332","Réveillon Ephigenia 2027","Geral",null,0],
+["sympla-3521775","Réveillon da Baía 2027","Geral",null,0],
+["sympla-3567175","Réveillon Metrópole 2027","Geral",null,0],
+["sympla-3684054","Day One Réveillon","Geral",null,0]
 ];
 module.exports=function inventory(app,pool,identity){
 let init;
