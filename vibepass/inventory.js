@@ -47,7 +47,6 @@ await c.query(`CREATE TABLE IF NOT EXISTS vp_pdf_reviews(candidate_id uuid PRIMA
 await require('./commerce-schema')(c);
 for(const row of initial)await c.query('INSERT INTO vp_inventory(sku,event_name,sector,price_cents,declared) VALUES($1,$2,$3,$4,$5) ON CONFLICT(sku) DO NOTHING',row);
 await sandboxFixture.seed(c);
-
 const {rows:pending}=await c.query('SELECT p.id,p.sku,p.pdf_hash FROM vp_pdf_candidates p LEFT JOIN vp_pdf_reviews r ON r.candidate_id=p.id WHERE r.candidate_id IS NULL');
 for(const p of pending){
   const refHash=crypto.createHash('sha256').update(JSON.stringify(['auto-batch',p.id])).digest('hex');
@@ -56,13 +55,10 @@ for(const p of pending){
 }
 await c.query("UPDATE vp_inventory i SET declared=GREATEST(i.declared,(SELECT count(*)::integer FROM vp_ticket_register t WHERE t.sku=i.sku)), verified=(SELECT count(*)::integer FROM vp_ticket_register t WHERE t.sku=i.sku) WHERE EXISTS(SELECT 1 FROM vp_ticket_register t WHERE t.sku=i.sku)");
 await c.query("UPDATE vp_inventory SET sales_enabled=true WHERE verified>0 AND price_cents IS NOT NULL");
-
 await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}})().catch(e=>{init=null;throw e});return init}
 async function admin(req){const uid=await identity(req);if(!process.env.VP_ADMIN_UID||uid!==process.env.VP_ADMIN_UID)throw Error('ADMIN_REQUIRED');return uid}
 const report=(e,res)=>res.status(e.message==='ADMIN_REQUIRED'?403:e.message==='LOGIN_REQUIRED'?401:503).json({error:e.message==='ADMIN_REQUIRED'?'Acesso administrativo não autorizado.':e.message==='LOGIN_REQUIRED'?'Faça login.':'Estoque indisponível. Verifique a configuração do banco de dados.'});
 app.get('/api/inventory/status',async(req,res)=>{try{await setup();res.json({connected:true,salesEnabled:false})}catch{res.status(503).json({connected:false,salesEnabled:false,error:'Banco de estoque não conectado.'})}});
 app.get('/api/admin/inventory',async(req,res)=>{try{await admin(req);await setup();const {rows}=await pool.query(`SELECT i.*,(SELECT count(*)::integer FROM vp_pdf_candidates p WHERE p.sku=i.sku) AS registered,COALESCE((SELECT sum(qty) FROM vp_reservations r WHERE r.sku=i.sku AND r.status='held' AND r.expires_at>now()),0)::integer AS reserved FROM vp_inventory i ORDER BY event_name,sector`);res.json({items:rows.map(r=>({...r,available:r.sales_enabled?Math.max(0,r.verified-r.sold-r.reserved):0}))})}catch(e){report(e,res)}});
 app.post('/api/inventory/reserve',(req,res)=>res.status(410).json({error:'Use o checkout para reservar ingressos.'}));
-
 app.patch('/api/admin/inventory/:sku',async(req,res)=>{try{const uid=await admin(req);await setup();const {declared,price_cents}=req.body||{};if(!Number.isInteger(declared)||declared<0||declared>100000||!(price_cents===null||Number.isInteger(price_cents)&&price_cents>0&&price_cents<=100000000))return res.status(400).json({error:'Quantidade ou preço inválido.'});const c=await pool.connect();try{await c.query('BEGIN');const {rows:[i]}=await c.query('SELECT * FROM vp_inventory WHERE sku=$1 FOR UPDATE',[req.params.sku]);if(!i){await c.query('ROLLBACK');return res.status(404).json({error:'Evento não encontrado.'})}const {rows:[n]}=await c.query('SELECT count(*)::integer AS n FROM vp_pdf_candidates WHERE sku=$1',[i.sku]);if(i.sales_enabled||declared<Math.max(i.verified,n.n)){await c.query('ROLLBACK');return res.status(409).json({error:'Não é possível reduzir abaixo dos registros existentes ou editar enquanto vendas estiverem abertas.'})}await c.query('UPDATE vp_inventory SET declared=$2,price_cents=$3 WHERE sku=$1',[i.sku,declared,price_cents]);await c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)',[uid,i.sku,'edit',JSON.stringify({before:{declared:i.declared,price_cents:i.price_cents},after:{declared,price_cents}})]);await c.query('COMMIT');res.json({ok:true})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch(e){report(e,res)}});
-
