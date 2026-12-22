@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readiness, classify, LIVE_ACK } = require('../commerce');
+const { readiness, classify } = require('../commerce');
 const { boot, resetAll, buy, ADMIN_UID } = require('./helpers');
 
 const base = { VP_ADMIN_UID: 'a', MP_WEBHOOK_SECRET: 's', VP_SELLER_LEGAL_NAME: 'x', VP_SELLER_TAX_ID: 'y', VP_SELLER_ADDRESS: 'test address', VP_SUPPORT_EMAIL: 'z@z.z', VP_TERMS_URL: 'u', VP_PRIVACY_URL: 'u', VP_REFUND_POLICY_URL: 'u' };
@@ -14,14 +14,14 @@ test('readiness: sem configuração ou modo off => bloqueado', () => {
 
 test('readiness live: exige token APP_USR diferente do de teste, rótulo production, chaves e confirmação operacional', () => {
   const live = { ...base, VP_COMMERCE_MODE: 'live', VP_ENV_LABEL: 'production', MP_ACCESS_TOKEN: 'APP_USR-real', MP_PUBLIC_KEY: 'APP_USR-pk' };
-  assert.equal(readiness(live, true).enabled, false, 'sem VP_LIVE_ACK deve bloquear');
-  assert.ok(readiness(live, true).blockers.some(b => b.includes('VP_LIVE_ACK')));
-  assert.equal(readiness({ ...live, VP_LIVE_ACK: LIVE_ACK }, true).enabled, true);
-  assert.equal(readiness({ ...live, VP_LIVE_ACK: LIVE_ACK, MP_TEST_ACCESS_TOKEN: 'APP_USR-real' }, true).enabled, false, 'token de teste igual ao de produção');
-  assert.equal(readiness({ ...live, VP_LIVE_ACK: LIVE_ACK, VP_ENV_LABEL: 'staging' }, true).enabled, false);
-  assert.equal(readiness({ ...live, VP_LIVE_ACK: LIVE_ACK, MP_ACCESS_TOKEN: 'TEST-123' }, true).enabled, false);
-  assert.equal(readiness({ ...live, VP_LIVE_ACK: LIVE_ACK }, false).enabled, false, 'sem banco');
-  for (const k of Object.keys(base)) assert.equal(readiness({ ...live, VP_LIVE_ACK: LIVE_ACK, [k]: '' }, true).enabled, false, k + ' ausente deve bloquear');
+  assert.equal(readiness(live, true).enabled, false, 'sem validação independente deve bloquear');
+  assert.ok(readiness(live, true).blockers.some(b => b.includes('validação independente')));
+  assert.equal(readiness({ ...live }, true).enabled, false);
+  assert.equal(readiness({ ...live, MP_TEST_ACCESS_TOKEN: 'APP_USR-real' }, true).enabled, false, 'token de teste igual ao de produção');
+  assert.equal(readiness({ ...live, VP_ENV_LABEL: 'staging' }, true).enabled, false);
+  assert.equal(readiness({ ...live, MP_ACCESS_TOKEN: 'TEST-123' }, true).enabled, false);
+  assert.equal(readiness({ ...live }, false).enabled, false, 'sem banco');
+  for (const k of Object.keys(base)) assert.equal(readiness({ ...live, [k]: '' }, true).enabled, false, k + ' ausente deve bloquear');
 });
 
 test('readiness sandbox: só em staging, nunca com token de produção', () => {
@@ -93,5 +93,18 @@ test('sandbox administrativo bloqueia criação por usuários externos', async (
   await withEnv({ VP_SANDBOX_ADMIN_ONLY: 'enabled' }, async () => {
     const r = await buy(app, 'comprador-sem-acesso');
     assert.equal(r.status,403);
+  });
+});
+
+
+test('HTTP: pedido real permanece bloqueado mesmo com todas as chaves e dados presentes', async () => {
+  await resetAll(app.pool); app.fake.calls.length = 0;
+  await withEnv({ ...base, VP_COMMERCE_MODE: 'live', VP_ENV_LABEL: 'production', MP_ACCESS_TOKEN: 'APP_USR-live', MP_PUBLIC_KEY: 'APP_USR-pk' }, async () => {
+    const config = await app.api('GET', '/api/checkout/config');
+    assert.equal(config.json.enabled, false);
+    assert.equal(config.json.publicKey, null);
+    assert.equal((await buy(app, 'comprador-1')).status, 503);
+    assert.equal((await app.pool.query('SELECT count(*)::int n FROM vp_orders')).rows[0].n, 0);
+    assert.equal(app.fake.calls.length, 0);
   });
 });
