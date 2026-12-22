@@ -10,7 +10,7 @@ test.after(async () => { await app.close(); });
 test('páginas continuam servidas e identificam o VibePass como revendedor independente', async () => {
   const home = await app.api('GET', '/'); assert.equal(home.status, 200);
   assert.match(home.raw, /Revendedor independente de ingressos/); assert.doesNotMatch(home.raw, /Guia independente de eventos/);
-  assert.match(home.raw, /checkoutPreview/); assert.match(home.raw, /\/api\/checkout\/config/);
+  assert.match(home.raw, /checkoutPreview/); assert.match(home.raw, /Consultar disponibilidade/); assert.doesNotMatch(home.raw, /Consultar valor no checkout/); assert.match(home.raw, /\/api\/checkout\/config/);
   const adm = await app.api('GET', '/admin'); assert.equal(adm.status, 200); assert.equal(adm.headers['cache-control'], 'no-store');
   assert.match(adm.raw, /Laboratório financeiro/, 'laboratório de testes preservado'); assert.match(adm.raw, /transferência/i);
 });
