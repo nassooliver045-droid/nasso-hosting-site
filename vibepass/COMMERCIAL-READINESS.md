@@ -1,7 +1,7 @@
 # VibePass — integração comercial: estado, operação e pendências
 
 > **Cobranças reais permanecem bloqueadas por padrão.** Nada aqui ativa produção. Para liberar é preciso
-> `VP_COMMERCE_MODE=live` **e** todos os requisitos abaixo (o servidor lista o que falta em
+> uma futura validação independente da procedência, transferência e requisitos abaixo (o servidor lista o que falta em
 > `GET /api/admin/commerce/readiness` e no banner do `/admin`).
 
 ## Modos (`VP_COMMERCE_MODE`)
@@ -9,7 +9,7 @@
 |---|---|
 | ausente / `off` | Bloqueado. Checkout e webhook comercial respondem 503; nenhuma chamada ao provedor. |
 | `sandbox` | Só com `VP_ENV_LABEL=staging`, `MP_TEST_ACCESS_TOKEN` (TEST-/APP_USR- de teste, diferente de `MP_ACCESS_TOKEN`) e `MP_TEST_PUBLIC_KEY`. Respostas com `live_mode=true` são rejeitadas. |
-| `live` | Só com `VP_ENV_LABEL=production`, `MP_ACCESS_TOKEN` (APP_USR-, diferente do de teste), `MP_PUBLIC_KEY` e `VP_LIVE_ACK=I_CONFIRM_STAGING_TESTS_AND_OPERATIONS_COMPLETE`. Respostas com `live_mode=false` são rejeitadas. |
+| `live` | Em revisão; checkout real bloqueado até que a validação independente esteja integrada. O painel permite consultar as pendências sem criar pedidos. |
 
 Requisitos comuns: `DATABASE_URL`, `VP_ADMIN_UID`, `MP_WEBHOOK_SECRET`, `VP_SELLER_LEGAL_NAME`, `VP_SELLER_TAX_ID`,
 `VP_SUPPORT_EMAIL`, `VP_SELLER_ADDRESS`, `VP_TERMS_URL`, `VP_PRIVACY_URL`, `VP_REFUND_POLICY_URL`. Opcionais: `VP_TERMS_VERSION`,
@@ -40,4 +40,4 @@ Requisitos comuns: `DATABASE_URL`, `VP_ADMIN_UID`, `MP_WEBHOOK_SECRET`, `VP_SELL
 8. Revisão de segurança independente e teste de carga antes do primeiro dia de vendas.
 
 ## Páginas jurídicas
-Minutas em /termos-de-uso, /politica-de-privacidade e /politica-de-reembolso. Em homologação sempre aparece aviso de revisão. Configure os dados reais do vendedor, endereço comercial, canal de atendimento e URLs de produção após revisão jurídica. Não confirme VP_LIVE_ACK antes de finalizar os requisitos operacionais e legais.
+Minutas em /termos-de-uso, /politica-de-privacidade e /politica-de-reembolso. Em homologação sempre aparece aviso de revisão. Configure os dados reais do vendedor, endereço comercial, canal de atendimento e URLs de produção após revisão jurídica. A página permanece em revisão enquanto as vendas reais não estiverem liberadas.

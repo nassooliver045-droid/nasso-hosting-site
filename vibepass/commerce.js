@@ -1,7 +1,6 @@
 'use strict';
 const crypto = require('crypto');
 
-const LIVE_ACK = 'I_CONFIRM_STAGING_TESTS_AND_OPERATIONS_COMPLETE';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROVIDER_ID = /^ORD[A-Z0-9]{10,64}$/i;
 const CARD_BRANDS = ['visa', 'master', 'amex', 'elo', 'hipercard'];
@@ -36,7 +35,8 @@ function readiness(env, hasDb) {
     if (env.VP_ENV_LABEL !== 'production') blockers.push('VP_ENV_LABEL deve ser "production" no modo live');
     if (!/^APP_USR-/.test(liveToken) || liveToken === testToken) blockers.push('MP_ACCESS_TOKEN ausente, inválido ou igual ao de teste');
     if (!String(env.MP_PUBLIC_KEY || '').trim()) blockers.push('MP_PUBLIC_KEY ausente');
-    if (env.VP_LIVE_ACK !== LIVE_ACK) blockers.push('Confirmação operacional VP_LIVE_ACK ausente (testes e requisitos operacionais não atestados)');
+    // No seller-controlled flag can establish independent issuer verification.
+    blockers.push('Liberação comercial em revisão: falta validação independente dos ingressos e dos requisitos operacionais.');
     token = liveToken; publicKey = String(env.MP_PUBLIC_KEY || '').trim();
   }
   return { mode, enabled: blockers.length === 0, blockers, token, publicKey };
@@ -481,7 +481,6 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
 module.exports.readiness = readiness;
 module.exports.classify = classify;
 module.exports.DISCLOSURE = DISCLOSURE;
-module.exports.LIVE_ACK = LIVE_ACK;
 
 module.exports.providerModeMatches = providerModeMatches;
 
