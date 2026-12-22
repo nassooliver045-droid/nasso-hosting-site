@@ -16,5 +16,5 @@ test('seller details are HTML escaped and no approval is inferred',()=>{
   assert.match(html,/&lt;script&gt;/);
   assert.doesNotMatch(html,/<script>/);
   assert.match(html,/Minuta para revisão/);
-  assert.doesNotMatch(renderLegal('/termos-de-uso',{...env,VP_LIVE_ACK:'I_CONFIRM_STAGING_TESTS_AND_OPERATIONS_COMPLETE'}),/Minuta para revisão/);
+  assert.match(renderLegal('/termos-de-uso',{...env,VP_COMMERCE_MODE:'live'}),/Minuta para revisão/);
 });
