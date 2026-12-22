@@ -16,7 +16,7 @@ const DISCLOSURE =
   'Confira o evento, a data e as regras de entrada do organizador antes de comprar.';
 
 /* Estado de prontidão. Fail-closed: qualquer requisito ausente mantém as cobranças bloqueadas. */
-function readiness(env, hasDb) {
+function providerReadiness(env, hasDb) {
   const requested = env.VP_COMMERCE_MODE || 'off';
   if (requested === 'off') return { mode: 'off', enabled: false, blockers: ['VP_COMMERCE_MODE=off (cobranças bloqueadas)'] };
   if (!['sandbox', 'live'].includes(requested)) return { mode: 'off', enabled: false, blockers: ['VP_COMMERCE_MODE inválido'] };
@@ -35,11 +35,17 @@ function readiness(env, hasDb) {
     if (env.VP_ENV_LABEL !== 'production') blockers.push('VP_ENV_LABEL deve ser "production" no modo live');
     if (!/^APP_USR-/.test(liveToken) || liveToken === testToken) blockers.push('MP_ACCESS_TOKEN ausente, inválido ou igual ao de teste');
     if (!String(env.MP_PUBLIC_KEY || '').trim()) blockers.push('MP_PUBLIC_KEY ausente');
-    // No seller-controlled flag can establish independent issuer verification.
-    //blockers.push('Liberação comercial em revisão: falta validação independente dos ingressos e dos requisitos operacionais.');
     token = liveToken; publicKey = String(env.MP_PUBLIC_KEY || '').trim();
   }
   return { mode, enabled: blockers.length === 0, blockers, token, publicKey };
+}
+
+// New commercial sales require independent issuer verification. Keep provider
+// operations available for existing orders (reconciliation, refunds and webhooks).
+function readiness(env, hasDb) {
+  const st = providerReadiness(env, hasDb);
+  if (st.mode !== 'live') return st;
+  return { ...st, enabled: false, blockers: [...st.blockers, 'Novas vendas em revisão: falta validação independente dos ingressos e dos requisitos operacionais.'] };
 }
 
 // Orders API does not always include live_mode (documented sandbox Pix response).
@@ -101,7 +107,8 @@ function classify(p) {
 
 module.exports = function commerce({ app, pool, identity, inventory, env = process.env, fetchImpl = fetch, mpBase = 'https://api.mercadopago.com', log = console }) {
   const { setup, createPendingOrder } = inventory;
-  const state = () => readiness(env, !!pool);
+  const state = () => providerReadiness(env, !!pool);
+  const checkoutState = () => readiness(env, !!pool);
   const warn = (m, extra) => log.warn('[commerce] ' + m + (extra ? ' ' + JSON.stringify(extra) : ''));
 
   /* ---------- cliente do provedor ---------- */
@@ -356,7 +363,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
 
   /* ---------- rotas ---------- */
   const publicConfig = () => {
-    const st = state();
+    const st = checkoutState();
     return { enabled: st.enabled, mode: st.mode, publicKey: st.enabled ? st.publicKey : null, methods: ['pix', 'card'], termsVersion: env.VP_TERMS_VERSION || '2026-12', disclosure: st.mode === 'sandbox' ? 'HOMOLOGAÇÃO — apenas pagamentos e ingressos fictícios. Nenhuma entrega real. ' + DISCLOSURE : DISCLOSURE,
       seller: { legalName: env.VP_SELLER_LEGAL_NAME || null, taxId: env.VP_SELLER_TAX_ID || null, supportEmail: env.VP_SUPPORT_EMAIL || null },
       links: { terms: env.VP_TERMS_URL || null, privacy: env.VP_PRIVACY_URL || null, refunds: env.VP_REFUND_POLICY_URL || null },
@@ -386,12 +393,12 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
     const { rows: [i] } = await pool.query('SELECT sku,event_name,sector,price_cents,sales_enabled FROM vp_inventory WHERE sku=$1', [sku]);
     if (!i) return res.status(404).json({ error: 'Evento não encontrado.' });
     res.json({ sku: i.sku, event: i.event_name, sector: i.sector, qty, unit_cents: i.price_cents, total_cents: i.price_cents === null ? null : i.price_cents * qty,
-      checkoutEnabled: state().enabled && i.sales_enabled && !!i.price_cents && !inventory.blockedSku(i.sku), disclosure: state().mode === 'sandbox' ? 'HOMOLOGAÇÃO — apenas pagamentos e ingressos fictícios. Nenhuma entrega real. ' + DISCLOSURE : DISCLOSURE,
+      checkoutEnabled: checkoutState().enabled && i.sales_enabled && !!i.price_cents && !inventory.blockedSku(i.sku), disclosure: state().mode === 'sandbox' ? 'HOMOLOGAÇÃO — apenas pagamentos e ingressos fictícios. Nenhuma entrega real. ' + DISCLOSURE : DISCLOSURE,
       delivery: state().mode === 'sandbox' ? 'Sem entrega de ingressos reais.' : 'Envio manual do PDF original por e-mail após confirmação do pagamento, quando as vendas forem liberadas.' });
   }));
 
   app.post('/api/checkout/orders', route(async (req, res) => {
-    const st = state(); if (!st.enabled) throw Error('COMMERCE_DISABLED');
+    const st = checkoutState(); if (!st.enabled) throw Error('COMMERCE_DISABLED');
     const uid = await identity(req), d = req.body || {};
     if (st.mode === 'sandbox' && env.VP_SANDBOX_ADMIN_ONLY === 'enabled' && uid !== env.VP_ADMIN_UID) throw Error('ADMIN_REQUIRED');
     if (d.acceptedTerms !== true || d.termsVersion !== (env.VP_TERMS_VERSION || '2026-12')) return res.status(400).json({ error: 'É necessário aceitar os termos e o aviso de revendedor independente.' });
@@ -446,8 +453,8 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
   const adminOrder = async (req) => { const uid = await requireAdmin(req); if (!UUID.test(req.params.id)) throw Error('ORDER_NOT_FOUND'); const o = await loadOrder(req.params.id); if (!o) throw Error('ORDER_NOT_FOUND'); return { uid, o }; };
 
   app.get('/api/admin/commerce/readiness', route(async (req, res) => {
-    await requireAdmin(req); const st = state();
-    res.json({ mode: st.mode, enabled: st.enabled, blockers: st.blockers, lateAutoRefund: env.VP_LATE_AUTO_REFUND === 'enabled', webhookProcessing: st.enabled });
+    await requireAdmin(req); const st = checkoutState();
+    res.json({ mode: st.mode, enabled: st.enabled, blockers: st.blockers, lateAutoRefund: env.VP_LATE_AUTO_REFUND === 'enabled', webhookProcessing: state().enabled });
   }));
   app.post('/api/admin/commerce/preflight', route(async (req, res) => {
     await requireAdmin(req);
