@@ -43,14 +43,8 @@ function providerReadiness(env, hasDb) {
 // New commercial sales require independent issuer verification. Keep provider
 // operations available for existing orders (reconciliation, refunds and webhooks).
 function readiness(env, hasDb) {
-  function readiness(env, hasDb) {
   const st = providerReadiness(env, hasDb);
   return st;
-}
-
-  const st = providerReadiness(env, hasDb);
-  if (st.mode !== 'live') return st;
-  //return { ...st, enabled: false, blockers: [...st.blockers, 'Novas vendas em revisão: falta validação independente dos ingressos e dos requisitos operacionais.'] };
 }
 
 // Orders API does not always include live_mode (documented sandbox Pix response).
