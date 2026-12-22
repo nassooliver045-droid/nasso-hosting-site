@@ -12,7 +12,7 @@
 | `live` | Só com `VP_ENV_LABEL=production`, `MP_ACCESS_TOKEN` (APP_USR-, diferente do de teste), `MP_PUBLIC_KEY` e `VP_LIVE_ACK=I_CONFIRM_STAGING_TESTS_AND_OPERATIONS_COMPLETE`. Respostas com `live_mode=false` são rejeitadas. |
 
 Requisitos comuns: `DATABASE_URL`, `VP_ADMIN_UID`, `MP_WEBHOOK_SECRET`, `VP_SELLER_LEGAL_NAME`, `VP_SELLER_TAX_ID`,
-`VP_SUPPORT_EMAIL`, `VP_TERMS_URL`, `VP_PRIVACY_URL`, `VP_REFUND_POLICY_URL`. Opcionais: `VP_TERMS_VERSION`,
+`VP_SUPPORT_EMAIL`, `VP_SELLER_ADDRESS`, `VP_TERMS_URL`, `VP_PRIVACY_URL`, `VP_REFUND_POLICY_URL`. Opcionais: `VP_TERMS_VERSION`,
 `VP_LATE_AUTO_REFUND=enabled` (reembolso automático de pagamento tardio sem estoque; padrão desligado),
 `VP_BLOCKED_SKU_PREFIXES` (padrão `shakira-`), `FIREBASE_WEB_API_KEY`.
 
@@ -38,3 +38,6 @@ Requisitos comuns: `DATABASE_URL`, `VP_ADMIN_UID`, `MP_WEBHOOK_SECRET`, `VP_SELL
 6. Limites de plano gratuito do Render (suspensão por inatividade pode atrasar webhook/varredura); considerar plano pago/cron externo chamando `/api/admin/commerce/sweep`.
 7. Restringir a chave web do Firebase por domínio (é pública por desenho, mas aceita uso externo); CSP não aplicada (as páginas usam scripts inline); rate limit em memória (não compartilhado entre instâncias); política de retenção/eliminação de dados de compradores.
 8. Revisão de segurança independente e teste de carga antes do primeiro dia de vendas.
+
+## Páginas jurídicas
+Minutas em /termos-de-uso, /politica-de-privacidade e /politica-de-reembolso. Em homologação sempre aparece aviso de revisão. Configure os dados reais do vendedor, endereço comercial, canal de atendimento e URLs de produção após revisão jurídica. Não confirme VP_LIVE_ACK antes de finalizar os requisitos operacionais e legais.

@@ -23,7 +23,7 @@ function readiness(env, hasDb) {
   if (!['sandbox', 'live'].includes(requested)) return { mode: 'off', enabled: false, blockers: ['VP_COMMERCE_MODE inválido'] };
   const mode = requested, blockers = [];
   if (!hasDb) blockers.push('DATABASE_URL ausente');
-  for (const k of ['VP_ADMIN_UID', 'MP_WEBHOOK_SECRET', ...(mode === 'live' ? ['VP_SELLER_LEGAL_NAME', 'VP_SELLER_TAX_ID', 'VP_SUPPORT_EMAIL', 'VP_TERMS_URL', 'VP_PRIVACY_URL', 'VP_REFUND_POLICY_URL'] : [])])
+  for (const k of ['VP_ADMIN_UID', 'MP_WEBHOOK_SECRET', ...(mode === 'live' ? ['VP_SELLER_LEGAL_NAME', 'VP_SELLER_TAX_ID', 'VP_SELLER_ADDRESS', 'VP_SUPPORT_EMAIL', 'VP_TERMS_URL', 'VP_PRIVACY_URL', 'VP_REFUND_POLICY_URL'] : [])])
     if (!String(env[k] || '').trim()) blockers.push(k + ' ausente');
   const testToken = String(env.MP_TEST_ACCESS_TOKEN || '').trim(), liveToken = String(env.MP_ACCESS_TOKEN || '').trim();
   let token = '', publicKey = '';

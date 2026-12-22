@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { readiness, classify, LIVE_ACK } = require('../commerce');
 const { boot, resetAll, buy, ADMIN_UID } = require('./helpers');
 
-const base = { VP_ADMIN_UID: 'a', MP_WEBHOOK_SECRET: 's', VP_SELLER_LEGAL_NAME: 'x', VP_SELLER_TAX_ID: 'y', VP_SUPPORT_EMAIL: 'z@z.z', VP_TERMS_URL: 'u', VP_PRIVACY_URL: 'u', VP_REFUND_POLICY_URL: 'u' };
+const base = { VP_ADMIN_UID: 'a', MP_WEBHOOK_SECRET: 's', VP_SELLER_LEGAL_NAME: 'x', VP_SELLER_TAX_ID: 'y', VP_SELLER_ADDRESS: 'test address', VP_SUPPORT_EMAIL: 'z@z.z', VP_TERMS_URL: 'u', VP_PRIVACY_URL: 'u', VP_REFUND_POLICY_URL: 'u' };
 
 test('readiness: sem configuração ou modo off => bloqueado', () => {
   assert.equal(readiness({}, true).enabled, false);
