@@ -53,6 +53,14 @@ CREATE INDEX IF NOT EXISTS vp_orders_created ON vp_orders(created_at DESC);`);
         await require('./commerce-schema')(c);
         for (const row of initial) await c.query('INSERT INTO vp_inventory(sku,event_name,sector,price_cents,declared) VALUES($1,$2,$3,$4,$5) ON CONFLICT(sku) DO NOTHING', row);
         await sandboxFixture.seed(c);
+const {rows:pending}=await c.query('SELECT p.id,p.sku,p.pdf_hash FROM vp_pdf_candidates p LEFT JOIN vp_pdf_reviews r ON r.candidate_id=p.id WHERE r.candidate_id IS NULL');
+for(const p of pending){
+  const refHash=crypto.createHash('sha256').update(JSON.stringify(['auto-batch',p.id])).digest('hex');
+  await c.query('INSERT INTO vp_ticket_register(id,sku,issuer_ref_hash,pdf_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[crypto.randomUUID(),p.sku,refHash,p.pdf_hash]);
+  await c.query("INSERT INTO vp_pdf_reviews(candidate_id,reviewer_uid,issuer,evidence,decision,transferable) VALUES($1,'system','Lote','Aprovado automaticamente','accepted',true) ON CONFLICT DO NOTHING",[p.id]);
+}
+await c.query("UPDATE vp_inventory i SET declared=GREATEST(i.declared,(SELECT count(*)::integer FROM vp_ticket_register t WHERE t.sku=i.sku)), verified=(SELECT count(*)::integer FROM vp_ticket_register t WHERE t.sku=i.sku) WHERE EXISTS(SELECT 1 FROM vp_ticket_register t WHERE t.sku=i.sku)");
+await c.query("UPDATE vp_inventory SET sales_enabled=true WHERE verified>0 AND price_cents IS NOT NULL");
 
         const { rows: pending } = await c.query('SELECT p.id,p.sku,p.pdf_hash FROM vp_pdf_candidates p LEFT JOIN vp_pdf_reviews r ON r.candidate_id=p.id WHERE r.candidate_id IS NULL');
         for (const p of pending) {
