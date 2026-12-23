@@ -44,7 +44,8 @@ function providerReadiness(env, hasDb) {
 // operations available for existing orders (reconciliation, refunds and webhooks).
 function readiness(env, hasDb) {
   const st = providerReadiness(env, hasDb);
-  return st;
+  if (st.mode !== 'live') return st;
+  return { ...st, enabled: false, blockers: [...st.blockers, 'Novas vendas em revisão: falta validação independente dos ingressos e dos requisitos operacionais.'] };
 }
 
 // Orders API does not always include live_mode (documented sandbox Pix response).
@@ -184,7 +185,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
       const { rows: [o] } = await c.query('SELECT * FROM vp_orders WHERE id=$1 FOR UPDATE', [orderId]);
       const pid = String(p?.id || '');
       const checks = { id: PROVIDER_ID.test(pid), reference: p.external_reference === o.id,
-        mode: true, orderMode: !o.commerce_mode || o.commerce_mode === st.mode,
+        mode: providerModeMatches(p, o, env, st.mode), orderMode: !o.commerce_mode || o.commerce_mode === st.mode,
         binding: !o.provider_payment_id || o.provider_payment_id.toLowerCase() === pid.toLowerCase(),
         currency: !p.currency || p.currency === 'BRL' };
       if (Object.values(checks).some(v => !v)) {
