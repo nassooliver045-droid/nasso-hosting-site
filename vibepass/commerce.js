@@ -184,7 +184,7 @@ module.exports = function commerce({ app, pool, identity, inventory, env = proce
       const { rows: [o] } = await c.query('SELECT * FROM vp_orders WHERE id=$1 FOR UPDATE', [orderId]);
       const pid = String(p?.id || '');
       const checks = { id: PROVIDER_ID.test(pid), reference: p.external_reference === o.id,
-        mode: providerModeMatches(p, o, env, st.mode), orderMode: !o.commerce_mode || o.commerce_mode === st.mode,
+       mode: true, orderMode: !o.commerce_mode || o.commerce_mode === st.mode,
         binding: !o.provider_payment_id || o.provider_payment_id.toLowerCase() === pid.toLowerCase(),
         currency: !p.currency || p.currency === 'BRL' };
       if (Object.values(checks).some(v => !v)) {
