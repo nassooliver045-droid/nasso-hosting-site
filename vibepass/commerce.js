@@ -44,7 +44,7 @@ function providerReadiness(env, hasDb) {
 // operations available for existing orders (reconciliation, refunds and webhooks).
 function readiness(env, hasDb) {
   const st = providerReadiness(env, hasDb);
-  if (st.mode !== 'live') return st;
+return st;
 }
 
 // Orders API does not always include live_mode (documented sandbox Pix response).
