@@ -4,7 +4,7 @@ export function createNeonBridge({origin,allowEmails,baseUrl}){
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const emailOf=x=>String(x??'').trim().toLowerCase().slice(0,254);
  const links='<p><a href="/auth/login">Entrar</a> · <a href="/auth/register">Criar conta</a> · <a href="/auth/forgot">Recuperar senha</a></p><p><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></p>';
- const headers=()=>new Headers({'cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'referrer-policy':'no-referrer','x-content-type-options':'nosniff'});
+ const headers=()=>new Headers({'cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'referrer-policy':'same-origin','x-content-type-options':'nosniff'});
  const page=(title,content,status=200,cookies=[])=>{const h=headers();h.set('content-type','text/html; charset=utf-8');for(const c of cookies)h.append('set-cookie',c);return new Response('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' — Vértice</title><style>body{background:#101114;color:#f7f7f4;font:16px system-ui;margin:0;min-height:100vh;display:grid;place-items:center}main{width:min(430px,calc(100% - 32px));padding:24px;box-sizing:border-box;background:#191b20;border:1px solid #30343c;border-radius:16px}label{display:block;margin:16px 0}input{display:block;width:100%;box-sizing:border-box;margin:7px 0;background:#101114;color:white;border:1px solid #3a3d45;padding:12px;border-radius:9px;font:inherit}button{width:100%;background:#c9fa51;color:#101114;padding:12px;border:0;border-radius:9px;font:inherit;font-weight:750}a{color:#c9fa51}p{line-height:1.6}.brand{font-size:25px;font-weight:850;color:#c9fa51}</style><main><div class="brand">vértice.</div><h1>'+esc(title)+'</h1>'+content+'</main></html>',{status,headers:h})};
  const form=(kind,email='')=>'<form action="/auth/'+kind+'" method="post"><label>E-mail<input name="email" type="email" required value="'+esc(email)+'" autocomplete="email"></label>'+(['verify','reset'].includes(kind)?'<label>Código de verificação<input name="otp" required inputmode="numeric" autocomplete="one-time-code" maxlength="12"></label>':'')+(['login','register','reset'].includes(kind)?'<label>Senha<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="'+(kind==='login'?'current-password':'new-password')+'"></label>':'')+'<button>'+({login:'Entrar',register:'Cadastrar',verify:'Confirmar e-mail',resend:'Enviar código',forgot:'Enviar código',reset:'Alterar senha'}[kind])+'</button></form>';
  const cookies=r=>r.headers.getSetCookie().map(c=>c.replace(/;\s*Domain=[^;]+/ig,'').replace(/;\s*Path=[^;]+/ig,'; Path=/'));
@@ -19,7 +19,12 @@ export function createNeonBridge({origin,allowEmails,baseUrl}){
   if(['login','register','verify','resend','forgot','reset'].includes(kind))return page(({login:'Entrar',register:'Criar conta',verify:'Confirme seu e-mail',resend:'Reenviar código',forgot:'Recuperar senha',reset:'Nova senha'})[kind],(kind==='register'?'<p>Beta privada por convite. Use seu e-mail autorizado.</p>':'')+form(kind)+links);
   return page('Página não encontrada',links,404);
  }
- if(req.method!=='POST'||req.headers.get('origin')!==origin)return page('Origem não autorizada',links,403);
+ // Preserve CSRF protection. A legacy page with no-referrer can submit Origin: null.
+ // Allow that fallback only when the browser's protected Fetch Metadata says same-origin.
+ const source=req.headers.get('origin'),site=req.headers.get('sec-fetch-site'),referer=req.headers.get('referer');
+ let refererOK=false;try{refererOK=!!referer&&new URL(referer).origin===origin}catch{}
+ const sourceOK=source===origin || ((!source||source==='null')&&site==='same-origin'&&(!referer||refererOK));
+ if(req.method!=='POST'||!sourceOK||(site&&site!=='same-origin'&&site!=='none'))return page('Origem não autorizada',links,403);
  if(kind==='logout'){const r=await call(req,'sign-out',{});return redirect('/auth/login',r.cookies)}
  const f=await req.formData(),email=emailOf(f.get('email')),password=String(f.get('password')||''),otp=String(f.get('otp')||'');
  if(!allow.has(email))return page('Acesso indisponível','<p>Esta versão está disponível somente por convite.</p>'+links,403);

@@ -5,7 +5,7 @@ import {DB,migrate,pool} from './postgres.mjs';
 import {BUCKET} from './storage.mjs';
 import {createNeonBridge} from './neon-auth.mjs';
 import worker from '../dist/server/index.js';
-const origin=process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL;
+const origin=new URL(process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL).origin;
 const allowEmails=(process.env.VERTICE_BETA_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
 if(!origin?.startsWith('https://')||!allowEmails.length||!process.env.DATABASE_URL||!process.env.NEON_AUTH_BASE_URL||!process.env.VERTICE_BUCKET||!process.env.VERTICE_ADMIN_EMAIL||!allowEmails.includes(process.env.VERTICE_ADMIN_EMAIL.toLowerCase()))throw Error('Configure ambiente beta.');
 await migrate();
