@@ -40,9 +40,11 @@ async function recommendationInputs(env,user,profile){
 }
 export default {async fetch(req,env){
 const u=new URL(req.url),p=u.pathname,user=identity(req),method=req.method;
-if(!p.startsWith('/api/')){const asset=method==='GET'?pwaAsset(p):null;if(asset)return asset;const legal=legalPage(p);if(legal)return legal;if(p==='/admin/privacy'){if(!isAdmin(req,env,user))return j({error:'Acesso restrito.'},403);return pageResponse(PRIVACY_ADMIN_HTML);}if(p==='/admin'||p==='/admin/'){if(!isAdmin(req,env,user))return new Response('Acesso restrito ao administrador.',{status:403,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});return pageResponse(ADMIN_HTML);}return p==='/'?pageResponse(HTML):new Response('Não encontrado',{status:404});}
+if(!p.startsWith('/api/')){const asset=method==='GET'?pwaAsset(p):null;if(asset)return asset;const legal=legalPage(p);if(legal)return legal;if(p==='/admin/creators'){if(!isAdmin(req,env,user))return j({error:'Acesso restrito.'},403);return pageResponse(CREATOR_PROGRAM_ADMIN_HTML);}if(p==='/admin/privacy'){if(!isAdmin(req,env,user))return j({error:'Acesso restrito.'},403);return pageResponse(PRIVACY_ADMIN_HTML);}if(p==='/admin'||p==='/admin/'){if(!isAdmin(req,env,user))return new Response('Acesso restrito ao administrador.',{status:403,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});return pageResponse(ADMIN_HTML);}return p==='/'?pageResponse(HTML):new Response('Não encontrado',{status:404});}
 try{
 if(['PUT','POST','DELETE','PATCH'].includes(method)&&req.headers.get('origin')&&req.headers.get('origin')!==u.origin)return j({error:'Origem não autorizada.'},403);
+if(p==='/api/studio/creator-program')return await creatorProgramApi(req,env,user);
+if(p.startsWith('/api/admin/creator-program'))return await creatorProgramAdmin(req,env,user,u);
 if(p==='/api/studio/analytics'&&method==='GET')return await creatorAnalytics(env,user,u);
 if(p==='/api/studio/goals'&&method==='PUT')return await saveCreatorGoals(req,env,user);
 if(p.startsWith('/api/admin/privacy'))return await privacyAdmin(req,env,user,u);
