@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {trustedMutation,requestLimit,MAX_UPLOAD,PUBLIC_ASSETS,LEGAL} from './request-policy.mjs';
+const origin='https://vertice-beta.onrender.com';
+assert(trustedMutation(new Headers({origin,'sec-fetch-site':'same-origin'}),origin));
+assert(trustedMutation(new Headers({origin:'null','sec-fetch-site':'same-origin'}),origin));
+for(const hdr of [{},{origin:'null'},{origin:'https://other.invalid','sec-fetch-site':'cross-site'},{origin,'sec-fetch-site':'cross-site'}])assert(!trustedMutation(new Headers(hdr),origin));
+assert.equal(requestLimit('/api/upload'),MAX_UPLOAD);
+assert.equal(requestLimit('/auth/register'),16384);
+assert.equal(requestLimit('/api/social/thread/user'),131072);
+assert(PUBLIC_ASSETS.has('/manifest.webmanifest'));
+assert(PUBLIC_ASSETS.has('/sw.js'));
+assert(!PUBLIC_ASSETS.has('/api/videos'));
+assert(!LEGAL.has('/admin'));
+console.log('PASS: mutation policy, body limits, public static asset allowlist.');

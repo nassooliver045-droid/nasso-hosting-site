@@ -1,26 +1,63 @@
-// Render beta adapter: one Node process and one persistent volume. No hosted Sites headers are trusted.
+// Render beta adapter. Authenticated content stays private; only install assets and legal drafts are public.
 import http from 'node:http';
 import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import {DB,migrate,pool} from './postgres.mjs';
 import {BUCKET} from './storage.mjs';
 import {createNeonBridge} from './neon-auth.mjs';
+import {PUBLIC_ASSETS,LEGAL,trustedMutation,requestLimit} from './request-policy.mjs';
 import worker from '../dist/server/index.js';
 const origin=new URL(process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL).origin;
 const allowEmails=(process.env.VERTICE_BETA_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
-if(!origin?.startsWith('https://')||!allowEmails.length||!process.env.DATABASE_URL||!process.env.NEON_AUTH_BASE_URL||!process.env.VERTICE_BUCKET||!process.env.VERTICE_ADMIN_EMAIL||!allowEmails.includes(process.env.VERTICE_ADMIN_EMAIL.toLowerCase()))throw Error('Configure ambiente beta.');
+if(!origin.startsWith('https://')||!allowEmails.length||!process.env.DATABASE_URL||!process.env.NEON_AUTH_BASE_URL||!process.env.VERTICE_BUCKET||!process.env.VERTICE_ADMIN_EMAIL||!allowEmails.includes(process.env.VERTICE_ADMIN_EMAIL.toLowerCase()))throw Error('Configure ambiente beta.');
 await migrate();
-const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BASE_URL});
+const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BASE_URL,async rateLimit(email,action){
+ const window=Math.floor(Date.now()/60000)*60000;
+ const r=await pool.query("INSERT INTO auth_rate_limits(email,action,window_start,count) VALUES($1,$2,$3,1) ON CONFLICT(email,action,window_start) DO UPDATE SET count=auth_rate_limits.count+1 RETURNING count",[email,action,window]);
+ if(r.rows[0].count===1)await pool.query("DELETE FROM auth_rate_limits WHERE window_start<$1",[Date.now()-86400000]);
+ return r.rows[0].count<=8;
+}});
 const env={DB,BUCKET,VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL};
-const server=http.createServer(async(req,res)=>{try{
- const url=new URL(req.url,origin);if(url.origin!==origin){res.writeHead(400);res.end();return}
- if(url.pathname==='/healthz'){res.writeHead(200,{'content-type':'text/plain'});res.end('ok');return}
+let uploads=0;
+const error=(status,message,extra={})=>Response.json({error:message},{status,headers:{'cache-control':'no-store',...extra}});
+async function send(res,reply){
+ const outgoing=Object.fromEntries(reply.headers);const cookies=reply.headers.getSetCookie();if(cookies.length)outgoing['set-cookie']=cookies;
+ res.writeHead(reply.status,{'referrer-policy':'same-origin','x-content-type-options':'nosniff',...outgoing});
+ if(reply.body){try{await pipeline(Readable.fromWeb(reply.body),res)}catch(e){if(e.code!=='ERR_STREAM_PREMATURE_CLOSE'&&e.code!=='ECONNRESET')console.error('Response stream failed',e.name)}}else res.end();
+}
+const server=http.createServer(async(req,res)=>{let reserved=false;try{
+ const url=new URL(req.url,origin);if(url.origin!==origin)return await send(res,error(400,'Endereço inválido.'));
+ if(url.pathname==='/healthz')return await send(res,new Response('ok'));
  const headers=new Headers(req.headers);for(const key of [...headers.keys()])if(key.startsWith('oai-authenticated-')||key==='oai-sites-authorization')headers.delete(key);
- const init={method:req.method,headers};if(!['GET','HEAD'].includes(req.method)){const authRoute=url.pathname.startsWith('/auth/');const limit=authRoute?16384:42*1024*1024;let n=0;const chunks=[];for await(const c of req){n+=c.length;if(n>limit){res.writeHead(413);res.end('Arquivo muito grande');return}chunks.push(c)}init.body=Buffer.concat(chunks)}
- let request=new Request(url,init),reply;
- if(url.pathname.startsWith('/auth/'))reply=await auth.handle(request,req.socket.remoteAddress);
- else if(url.pathname==='/signin-with-chatgpt')reply=new Response(null,{status:303,headers:{location:'/auth/login'}});
- else if(url.pathname==='/signout-with-chatgpt')reply=new Response(null,{status:303,headers:{location:'/auth/logout'}});
- else{const account=await auth.account(request);const legal=['/termos','/privacidade','/comunidade'].includes(url.pathname);if(!account&&!legal){reply=url.pathname.startsWith('/api/')?Response.json({error:'Entre na sua conta.'},{status:401}):new Response(null,{status:303,headers:{location:'/auth/login'}})}else{if(account){headers.set('oai-authenticated-user-id',account.id);headers.set('oai-authenticated-user-email',account.email);headers.set('oai-authenticated-user-full-name',account.email.split('@')[0]);}request=new Request(url,{...init,headers});reply=await worker.fetch(request,env);}}
- const outgoing=Object.fromEntries(reply.headers);const cookies=reply.headers.getSetCookie();if(cookies.length)outgoing['set-cookie']=cookies;res.writeHead(reply.status,outgoing);if(reply.body)Readable.fromWeb(reply.body).pipe(res);else res.end();
- }catch(e){console.error('Request failed',e.name);if(!res.headersSent)res.writeHead(500);res.end('Erro interno.')}});
+ const path=url.pathname,method=req.method,mutation=!['GET','HEAD','OPTIONS'].includes(method),authRoute=path.startsWith('/auth/'),asset=PUBLIC_ASSETS.has(path),legal=LEGAL.has(path);
+ if(!['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(method))return await send(res,error(405,'Método indisponível.'));
+ if(mutation&&!trustedMutation(headers,origin))return await send(res,error(403,'Origem não autorizada. Atualize a página.'));
+ if(path==='/signin-with-chatgpt'||path==='/signout-with-chatgpt')return await send(res,new Response(null,{status:303,headers:{location:path.includes('signout')?'/auth/logout':'/auth/login'}}));
+ // Check the verified session before accepting uploads or other request bodies.
+ let account=null;
+ if(!authRoute&&!asset&&!legal){
+  account=await auth.account(new Request(url,{method:'GET',headers}));
+  if(!account)return await send(res,path.startsWith('/api/')?error(401,'Entre na sua conta.'):new Response(null,{status:303,headers:{location:'/auth/login'}}));
+  headers.set('oai-authenticated-user-id',account.id);headers.set('oai-authenticated-user-email',account.email);headers.set('oai-authenticated-user-full-name','Criador');
+ }
+ if(mutation&&!authRoute)headers.set('origin',origin);
+ if((asset||legal)&&mutation)return await send(res,error(405,'Método indisponível.'));
+ const init={method,headers};
+ if(mutation){
+  const limit=requestLimit(path),length=headers.get('content-length');
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>limit))return await send(res,error(413,'Arquivo ou solicitação grande demais.'));
+  if(path==='/api/upload'){
+   if(!account||method!=='PUT')return await send(res,error(405,'Método indisponível.'));
+   if(uploads>=2)return await send(res,error(429,'Há outros envios em andamento. Tente novamente em instantes.',{'retry-after':'15'}));
+   uploads++;reserved=true;
+  }
+  let n=0;const chunks=[];for await(const c of req.iterator({destroyOnReturn:false})){n+=c.length;if(n>limit){res.setHeader('connection','close');return await send(res,error(413,'Arquivo ou solicitação grande demais.'));}chunks.push(c)}
+  init.body=Buffer.concat(chunks);
+ }
+ if(method==='HEAD'&&asset)init.method='GET';
+ const request=new Request(url,init),reply=authRoute?await auth.handle(request):await worker.fetch(request,env);
+ if(method==='HEAD'){await reply.body?.cancel();return await send(res,new Response(null,{status:reply.status,headers:reply.headers}));}
+ await send(res,reply);
+ }catch(e){console.error('Request failed',e.name);if(!res.headersSent)await send(res,error(500,'Erro interno.'));else res.destroy()}finally{if(reserved)uploads--}});
+server.requestTimeout=120000;server.headersTimeout=15000;
 server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Vértice beta pronta'));
