@@ -60,6 +60,7 @@ h+=own.length?own.map(v=>'<div class="manage"><button '+(v.moderation_status==='
 }else if(page==='following'||page==='saved'){
 const matching=filter(page==='following'?videos.filter(v=>v.followed):all.filter(v=>saved.includes(v.id)));h+=header(page==='following'?'Seguindo':'Vídeos salvos',page==='following'?'Acompanhe os criadores que você segue.':'Sua seleção de vídeos para assistir depois.');h+='<div class="section">'+(matching.length?'<div class="'+(FEATURES.shortsOnly?'shorts first-phase':'grid')+'">'+matching.map(FEATURES.shortsOnly?shortTile:tile).join('')+'</div>':empty('Nada por aqui ainda',page==='following'?'Siga um criador ao assistir um vídeo publicado.':'Use o botão Salvar na página de um vídeo.'))+'</div>';
 }else if(FEATURES.shortsOnly){
+if(page==='home')h+='<div class="row" style="justify-content:flex-end;margin:0 0 10px"><a class="ghost" href="/feedback">Enviar sugestão</a></div>';
 h+=header(page==='explore'?'Explorar':feedMode==='trending'?'Em alta':'Para você',page==='explore'?'Descubra vídeos curtos por assunto.':feedMode==='trending'?'Atividade real de até 7 dias (UTC).':'Descubra novos criadores e histórias de até '+FEATURES.maxShortSeconds/60+' minutos.');
 if(page==='explore'){
  h+='<div class="row" style="margin-bottom:12px"><button class="ghost" data-trending>'+icon('flame')+' Ver vídeos em alta</button></div>';
