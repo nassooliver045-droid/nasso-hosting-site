@@ -7,6 +7,7 @@ import {BUCKET} from './storage.mjs';
 import {createNeonBridge} from './neon-auth.mjs';
 import {PUBLIC_ASSETS,LEGAL,trustedMutation,requestLimit} from './request-policy.mjs';
 import worker from '../dist/server/index.js';
+import {createBetaMonitor} from './beta-monitor.mjs';
 const origin=new URL(process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL).origin;
 const allowEmails=(process.env.VERTICE_BETA_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
 if(!origin.startsWith('https://')||!allowEmails.length||!process.env.DATABASE_URL||!process.env.NEON_AUTH_BASE_URL||!process.env.VERTICE_BUCKET||!process.env.VERTICE_ADMIN_EMAIL||!allowEmails.includes(process.env.VERTICE_ADMIN_EMAIL.toLowerCase()))throw Error('Configure ambiente beta.');
@@ -17,7 +18,11 @@ const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BA
  if(r.rows[0].count===1)await pool.query("DELETE FROM auth_rate_limits WHERE window_start<$1",[Date.now()-86400000]);
  return r.rows[0].count<=8;
 }});
-const env={DB,BUCKET,VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL};
+const monitor=createBetaMonitor({invited:new Set(allowEmails).size});
+const env={DB,BUCKET,VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
+ const r=await pool.query("SELECT COALESCE((SELECT SUM(bytes) FROM videos),0)+COALESCE((SELECT SUM(r.bytes) FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)),0) AS bytes");
+ return {...monitor.snapshot(),storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
+}};
 let uploads=0;
 const error=(status,message,extra={})=>Response.json({error:message},{status,headers:{'cache-control':'no-store',...extra}});
 async function send(res,reply){
@@ -26,7 +31,7 @@ async function send(res,reply){
  if(reply.body){try{await pipeline(Readable.fromWeb(reply.body),res)}catch(e){if(e.code!=='ERR_STREAM_PREMATURE_CLOSE'&&e.code!=='ECONNRESET')console.error('Response stream failed',e.name)}}else res.end();
 }
 const server=http.createServer(async(req,res)=>{let reserved=false;try{
- const url=new URL(req.url,origin);if(url.origin!==origin)return await send(res,error(400,'Endereço inválido.'));
+ const url=new URL(req.url,origin);const started=Date.now();res.once('finish',()=>monitor.record({path:url.pathname,method:req.method,status:res.statusCode,elapsed:Date.now()-started}));if(url.origin!==origin)return await send(res,error(400,'Endereço inválido.'));
  if(url.pathname==='/healthz')return await send(res,new Response('ok'));
  const headers=new Headers(req.headers);for(const key of [...headers.keys()])if(key.startsWith('oai-authenticated-')||key==='oai-sites-authorization')headers.delete(key);
  const path=url.pathname,method=req.method,mutation=!['GET','HEAD','OPTIONS'].includes(method),authRoute=path.startsWith('/auth/'),asset=PUBLIC_ASSETS.has(path),legal=LEGAL.has(path);

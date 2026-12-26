@@ -35,7 +35,8 @@ async function adminApi(req,env,user,u){
   ]);
   const since=Date.now()-7*86400000;const [posts,joins,complaints]=await Promise.all(['videos','profiles','reports'].map(table=>env.DB.prepare('SELECT date(created_at/1000,\'unixepoch\') AS day,COUNT(*) AS n FROM '+table+' WHERE created_at>=? GROUP BY day').bind(since).all()));
   const days=Array.from({length:7},(_,i)=>{const day=new Date(Date.now()-(6-i)*86400000).toISOString().slice(0,10);return {day,videos:posts.results.find(x=>x.day===day)?.n||0,users:joins.results.find(x=>x.day===day)?.n||0,reports:complaints.results.find(x=>x.day===day)?.n||0}});
-  return j({users,videos,comments:comments.total,likes:likes.total,reports,activity:activity.results,days});
+  const beta=env.BETA_STATUS?await env.BETA_STATUS():null;
+  return j({users,videos,comments:comments.total,likes:likes.total,reports,activity:activity.results,days,beta});
  }
  const list=p.match(/^\/api\/admin\/(users|videos|comments|reports|audit)$/);
  if(list&&method==='GET'){

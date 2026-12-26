@@ -15,3 +15,8 @@
 - Planejar backup, restauração, streaming adaptativo, abuso de uploads e moderação humana.
 - Lançar primeiro para um grupo pequeno de convidados; só ampliar depois de aprovação do proprietário.
 - Vídeos longos permanecem desativados.
+## Operação do grupo piloto
+- Meta inicial: até 20 e-mails de participantes que concordaram com o teste. Adicione somente endereços reais autorizados à lista privada VERTICE_BETA_EMAILS, preservando o administrador e os convites anteriores. Não coloque e-mails de convidados no repositório.
+- Painel /admin: indicadores de perfis, conteúdo, denúncias e monitor de API. Aberturas do feed são eventos, não visitantes únicos; os contadores de requisições, erros 5xx, 429 e latência média são agregados por processo e reiniciam com o serviço. O espaço de armazenamento contabilizado inclui uploads pendentes sem vídeo correspondente. Não registra endereços IP ou identificadores individuais no monitor.
+- Consultar métricas e logs no painel Render para histórico operacional e uso de recursos. O plano gratuito pode não expor séries HTTP.
+- Antes de convidar mais pessoas, confirmar novo upload, reprodução, instalação em celular real, e tratar falhas com o proprietário. Não abrir cadastro geral nesta etapa.
