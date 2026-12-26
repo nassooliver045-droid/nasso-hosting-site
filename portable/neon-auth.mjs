@@ -1,6 +1,6 @@
 // Same-origin beta frontend, using managed Neon Auth. The application never stores passwords.
 import {trustedMutation} from "./request-policy.mjs";
-export function createNeonBridge({origin,allowEmails,baseUrl,rateLimit=async()=>true}){
+export function createNeonBridge({origin,allowEmails,baseUrl,rateLimit=async()=>true,additionalAllowed=async()=>false}){
  const allow=new Set(allowEmails), base=baseUrl.replace(/\/$/,'');
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const emailOf=x=>String(x??'').trim().toLowerCase().slice(0,254);
@@ -11,27 +11,28 @@ export function createNeonBridge({origin,allowEmails,baseUrl,rateLimit=async()=>
  const cookies=r=>r.headers.getSetCookie().map(c=>c.replace(/;\s*Domain=[^;]+/ig,'').replace(/;\s*Path=[^;]+/ig,'; Path=/'));
  async function call(req,endpoint,data){const h=new Headers({origin,accept:'application/json'});if(data)h.set('content-type','application/json');const cookie=req.headers.get('cookie');if(cookie)h.set('cookie',cookie);const r=await fetch(base+'/'+endpoint,{method:data?'POST':'GET',headers:h,body:data?JSON.stringify(data):undefined,redirect:'manual',signal:AbortSignal.timeout(15000)});let value;try{value=await r.json()}catch{value=null};return {ok:r.ok,value,cookies:cookies(r)}}
  const redirect=(location,cs=[])=>{const h=headers();h.set('location',location);for(const c of cs)h.append('set-cookie',c);return new Response(null,{status:303,headers:h})};
- const valid=u=>u&&u.emailVerified===true&&allow.has(emailOf(u.email));
- async function account(req){if(!req.headers.get('cookie'))return null;try{const r=await call(req,'get-session');const u=r.value?.user;return r.ok&&valid(u)?{id:String(u.id),email:emailOf(u.email)}:null}catch{return null}}
+ const allowed=async email=>allow.has(email)||await additionalAllowed(email);
+ const valid=async u=>!!u&&u.emailVerified===true&&await allowed(emailOf(u.email));
+ async function account(req){if(!req.headers.get('cookie'))return null;try{const r=await call(req,'get-session');const u=r.value?.user;return r.ok&&await valid(u)?{id:String(u.id),email:emailOf(u.email)}:null}catch{return null}}
  async function handle(req){
  const u=new URL(req.url),kind=u.pathname.slice(6);
  if(req.method==='GET'){
   if(kind==='logout')return page('Sair da conta','<form action="/auth/logout" method="post"><button>Sair</button></form><p><a href="/">Cancelar</a></p>');
-  if(['login','register','verify','resend','forgot','reset'].includes(kind))return page(({login:'Entrar',register:'Criar conta',verify:'Confirme seu e-mail',resend:'Reenviar código',forgot:'Recuperar senha',reset:'Nova senha'})[kind],(kind==='register'?'<p>Beta privada por convite. Use seu e-mail autorizado.</p>':'')+form(kind)+links);
+  if(['login','register','verify','resend','forgot','reset'].includes(kind))return page(({login:'Entrar',register:'Criar conta',verify:'Confirme seu e-mail',resend:'Reenviar código',forgot:'Recuperar senha',reset:'Nova senha'})[kind],(kind==='register'?'<p>Beta privada por convite. Use seu e-mail autorizado. <a href="/conheca">Conheça o Vértice</a>.</p>':'')+form(kind)+links);
   return page('Página não encontrada',links,404);
  }
  if(req.method!=='POST'||!trustedMutation(req.headers,origin))return page('Origem não autorizada',links,403);
  if(!['logout','login','register','verify','resend','forgot','reset'].includes(kind))return page('Página não encontrada',links,404);
  if(kind==='logout'){const r=await call(req,'sign-out',{});return redirect('/auth/login',r.cookies)}
  const f=await req.formData(),email=emailOf(f.get('email')),password=String(f.get('password')||''),otp=String(f.get('otp')||'');
- if(!allow.has(email))return page('Acesso indisponível','<p>Esta versão está disponível somente por convite.</p>'+links,403);
+ if(!await allowed(email))return page('Acesso indisponível','<p>Esta versão está disponível somente por convite.</p>'+links,403);
  if(!await rateLimit(email,kind))return page('Aguarde um instante','<p>Muitas tentativas. Tente em um minuto.</p>'+links,429);
  if(['login','register','reset'].includes(kind)&&(password.length<12||password.length>128))return page('Senha inválida','<p>Use de 12 a 128 caracteres.</p>'+form(kind,email)+links,400);
  try{
   if(kind==='register'){const r=await call(req,'sign-up/email',{email,password,name:email.split('@')[0]});if(!r.ok)return page('Não foi possível cadastrar','<p>Verifique o cadastro ou tente entrar.</p>'+form('register',email)+links,400);return page('Confirme seu e-mail','<p>Digite o código enviado para seu e-mail.</p>'+form('verify',email)+'<p><a href="/auth/resend">Reenviar código</a></p>'+links,200,r.cookies)}
   if(kind==='resend'){const r=await call(req,'email-otp/send-verification-otp',{email,type:'email-verification'});return page('Confirme seu e-mail','<p>Se o cadastro existir, você receberá um código.</p>'+form('verify',email)+links,r.ok?200:400)}
   if(kind==='verify'){const r=await call(req,'email-otp/verify-email',{email,otp});return r.ok?page('E-mail confirmado','<p>Entre com sua senha.</p>'+form('login',email)+links,200,r.cookies):page('Código inválido','<p>Tente novamente ou solicite outro código.</p>'+form('verify',email)+'<p><a href="/auth/resend">Reenviar código</a></p>'+links,400)}
-  if(kind==='login'){const r=await call(req,'sign-in/email',{email,password});if(r.ok&&valid(r.value?.user))return redirect('/',r.cookies);return page('Não foi possível entrar','<p>Confira a senha e confirme seu e-mail.</p>'+form('login',email)+'<p><a href="/auth/verify">Confirmar e-mail</a> · <a href="/auth/resend">Reenviar código</a></p>'+links,401)}
+  if(kind==='login'){const r=await call(req,'sign-in/email',{email,password});if(r.ok&&await valid(r.value?.user))return redirect('/',r.cookies);return page('Não foi possível entrar','<p>Confira a senha e confirme seu e-mail.</p>'+form('login',email)+'<p><a href="/auth/verify">Confirmar e-mail</a> · <a href="/auth/resend">Reenviar código</a></p>'+links,401)}
   if(kind==='forgot'){const r=await call(req,'email-otp/request-password-reset',{email});return r.ok?page('Confira seu e-mail','<p>Digite o código recebido.</p>'+form('reset',email)+links):page('Envio indisponível','<p>Tente novamente mais tarde.</p>'+links,503)}
   if(kind==='reset'){const r=await call(req,'email-otp/reset-password',{email,otp,password});return r.ok?page('Senha alterada',form('login',email)+links):page('Não foi possível alterar','<p>Confira o código.</p>'+form('reset',email)+links,400)}
  }catch{return page('Serviço temporariamente indisponível',links,503)}

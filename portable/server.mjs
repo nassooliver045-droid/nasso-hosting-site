@@ -7,12 +7,16 @@ import {BUCKET} from './storage.mjs';
 import {createNeonBridge} from './neon-auth.mjs';
 import {PUBLIC_ASSETS,LEGAL,trustedMutation,requestLimit} from './request-policy.mjs';
 import worker from '../dist/server/index.js';
+import {createInviteStore} from './invite-store.mjs';
+import {invitePages} from './invite-pages.mjs';
 import {createBetaMonitor} from './beta-monitor.mjs';
 const origin=new URL(process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL).origin;
 const allowEmails=(process.env.VERTICE_BETA_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
 if(!origin.startsWith('https://')||!allowEmails.length||!process.env.DATABASE_URL||!process.env.NEON_AUTH_BASE_URL||!process.env.VERTICE_BUCKET||!process.env.VERTICE_ADMIN_EMAIL||!allowEmails.includes(process.env.VERTICE_ADMIN_EMAIL.toLowerCase()))throw Error('Configure ambiente beta.');
 await migrate();
-const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BASE_URL,async rateLimit(email,action){
+const invites=createInviteStore(pool,allowEmails);
+const launch=invitePages(invites,process.env.VERTICE_ADMIN_EMAIL.toLowerCase());
+const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BASE_URL,additionalAllowed:email=>invites.isAllowed(email),async rateLimit(email,action){
  const window=Math.floor(Date.now()/60000)*60000;
  const r=await pool.query("INSERT INTO auth_rate_limits(email,action,window_start,count) VALUES($1,$2,$3,1) ON CONFLICT(email,action,window_start) DO UPDATE SET count=auth_rate_limits.count+1 RETURNING count",[email,action,window]);
  if(r.rows[0].count===1)await pool.query("DELETE FROM auth_rate_limits WHERE window_start<$1",[Date.now()-86400000]);
@@ -21,7 +25,7 @@ const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BA
 const monitor=createBetaMonitor({invited:new Set(allowEmails).size});
 const env={DB,BUCKET,VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
  const r=await pool.query("SELECT COALESCE((SELECT SUM(bytes) FROM videos),0)+COALESCE((SELECT SUM(r.bytes) FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)),0) AS bytes");
- return {...monitor.snapshot(),storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
+ return {...monitor.snapshot(),invited:await invites.count(),storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
 }};
 let uploads=0;
 const error=(status,message,extra={})=>Response.json({error:message},{status,headers:{'cache-control':'no-store',...extra}});
@@ -34,15 +38,15 @@ const server=http.createServer(async(req,res)=>{let reserved=false;try{
  const url=new URL(req.url,origin);const started=Date.now();res.once('finish',()=>monitor.record({path:url.pathname,method:req.method,status:res.statusCode,elapsed:Date.now()-started}));if(url.origin!==origin)return await send(res,error(400,'Endereço inválido.'));
  if(url.pathname==='/healthz')return await send(res,new Response('ok'));
  const headers=new Headers(req.headers);for(const key of [...headers.keys()])if(key.startsWith('oai-authenticated-')||key==='oai-sites-authorization')headers.delete(key);
- const path=url.pathname,method=req.method,mutation=!['GET','HEAD','OPTIONS'].includes(method),authRoute=path.startsWith('/auth/'),asset=PUBLIC_ASSETS.has(path),legal=LEGAL.has(path);
+ const path=url.pathname,method=req.method,mutation=!['GET','HEAD','OPTIONS'].includes(method),authRoute=path.startsWith('/auth/'),asset=PUBLIC_ASSETS.has(path),legal=LEGAL.has(path),publicLaunch=path==='/conheca'||path==='/convite',adminInvite=path==='/admin/invites';
  if(!['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(method))return await send(res,error(405,'Método indisponível.'));
  if(mutation&&!trustedMutation(headers,origin))return await send(res,error(403,'Origem não autorizada. Atualize a página.'));
  if(path==='/signin-with-chatgpt'||path==='/signout-with-chatgpt')return await send(res,new Response(null,{status:303,headers:{location:path.includes('signout')?'/auth/logout':'/auth/login'}}));
  // Check the verified session before accepting uploads or other request bodies.
  let account=null;
- if(!authRoute&&!asset&&!legal){
+ if(!authRoute&&!asset&&!legal&&!publicLaunch){
   account=await auth.account(new Request(url,{method:'GET',headers}));
-  if(!account)return await send(res,path.startsWith('/api/')?error(401,'Entre na sua conta.'):new Response(null,{status:303,headers:{location:'/auth/login'}}));
+  if(!account)return await send(res,path.startsWith('/api/')?error(401,'Entre na sua conta.'):new Response(null,{status:303,headers:{location:path==='/'?'/conheca':'/auth/login'}}));
   headers.set('oai-authenticated-user-id',account.id);headers.set('oai-authenticated-user-email',account.email);headers.set('oai-authenticated-user-full-name','Criador');
  }
  if(mutation&&!authRoute)headers.set('origin',origin);
@@ -60,7 +64,7 @@ const server=http.createServer(async(req,res)=>{let reserved=false;try{
   init.body=Buffer.concat(chunks);
  }
  if(method==='HEAD'&&asset)init.method='GET';
- const request=new Request(url,init),reply=authRoute?await auth.handle(request):await worker.fetch(request,env);
+ const request=new Request(url,init),reply=authRoute?await auth.handle(request):(publicLaunch||adminInvite)?await launch(request,account):await worker.fetch(request,env);
  if(method==='HEAD'){await reply.body?.cancel();return await send(res,new Response(null,{status:reply.status,headers:reply.headers}));}
  await send(res,reply);
  }catch(e){console.error('Request failed',e.name);if(!res.headersSent)await send(res,error(500,'Erro interno.'));else res.destroy()}finally{if(reserved)uploads--}});

@@ -8,4 +8,4 @@ export function trustedMutation(headers,origin){
  const sourceOK=source===origin || ((!source||source==='null')&&site==='same-origin'&&(!referer||refererOK));
  return sourceOK&&(!site||site==='same-origin'||site==='none');
 }
-export function requestLimit(path){return path==='/api/upload'?MAX_UPLOAD:path.startsWith('/auth/')?16*1024:128*1024}
+export function requestLimit(path){return path==='/api/upload'?MAX_UPLOAD:(path.startsWith('/auth/')||path==='/convite'||path==='/admin/invites')?16*1024:128*1024}
