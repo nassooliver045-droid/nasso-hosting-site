@@ -20,3 +20,8 @@
 - Painel /admin: indicadores de perfis, conteúdo, denúncias e monitor de API. Aberturas do feed são eventos, não visitantes únicos; os contadores de requisições, erros 5xx, 429 e latência média são agregados por processo e reiniciam com o serviço. O espaço de armazenamento contabilizado inclui uploads pendentes sem vídeo correspondente. Não registra endereços IP ou identificadores individuais no monitor.
 - Consultar métricas e logs no painel Render para histórico operacional e uso de recursos. O plano gratuito pode não expor séries HTTP.
 - Antes de convidar mais pessoas, confirmar novo upload, reprodução, instalação em celular real, e tratar falhas com o proprietário. Não abrir cadastro geral nesta etapa.
+## Recomendações v2
+- Ranking explicável: frescor, engajamento público suavizado, interesses opcionais, curtidas por tema/criador, criadores seguidos, conclusão e breves visitas (a partir de 0,75 s). Sinais recentes perdem força com o tempo e vídeos já assistidos recebem penalidade temporária. O curto visto pelo usuário não implica uma visualização pública (regra existente permanece).
+- Busca variedade de autores e temas, com oportunidade periódica para criadores ainda desconhecidos, sem garantir alcance. A opção “Não tenho interesse” exclui aquele vídeo das recomendações até a limpeza do histórico; a aba de vídeos novos permanece independente.
+- Sem personalização ativada, usa apenas sinais públicos, sem histórico, curtidas pessoais, interesses ou seguidores pessoais. Não altera as regras de moderação, bloqueio ou cadastro.
+- Modelo heurístico inicial, validado em cenários sintéticos. Medir resultados com usuários reais antes de alterar pesos; a beta pequena não permite afirmar ganhos de retenção.

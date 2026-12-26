@@ -31,8 +31,12 @@ async function getVideos(env,user,owner,includeModerated=false){
 }
 async function recommendationInputs(env,user,profile){
  if(!profile?.personalized)return [[],[]];const cutoff=Date.now()-30*86400000;
- const [history,likes]=await Promise.all([env.DB.prepare('SELECT h.*,v.category FROM watch_history h JOIN videos v ON v.id=h.video_id WHERE h.user_id=? AND h.updated_at>=? ORDER BY h.updated_at DESC LIMIT 250').bind(user.id,cutoff).all(),env.DB.prepare('SELECT v.category,COUNT(*) AS n FROM likes l JOIN videos v ON v.id=l.video_id WHERE l.user_id=? GROUP BY v.category').bind(user.id).all()]);
- return [history.results,likes.results];
+ const [history,dismissed,likes]=await Promise.all([
+  env.DB.prepare("SELECT h.*,v.category,v.owner FROM watch_history h JOIN videos v ON v.id=h.video_id WHERE h.user_id=? AND h.dismissed=0 AND h.updated_at>=? AND v.owner<>? AND v.moderation_status='published' ORDER BY h.updated_at DESC LIMIT 250").bind(user.id,cutoff,user.id).all(),
+  env.DB.prepare('SELECT h.*,v.category,v.owner FROM watch_history h JOIN videos v ON v.id=h.video_id WHERE h.user_id=? AND h.dismissed=1').bind(user.id).all(),
+  env.DB.prepare("SELECT v.category,v.owner,COUNT(*) AS n FROM likes l JOIN videos v ON v.id=l.video_id WHERE l.user_id=? AND v.owner<>? AND v.moderation_status='published' GROUP BY v.category,v.owner").bind(user.id,user.id).all()
+ ]);
+ return [[...history.results,...dismissed.results],likes.results];
 }
 export default {async fetch(req,env){
 const u=new URL(req.url),p=u.pathname,user=identity(req),method=req.method;
@@ -90,7 +94,8 @@ if((action==='watch'||action==='dismiss')&&method==='POST'){
  const data=action==='watch'?await req.json():{};const duration=Number(data.duration),seconds=Number(data.seconds);
  if(action==='watch'&&(!Number.isFinite(seconds)||!Number.isFinite(duration)||duration<=0||duration>FEATURES.maxShortSeconds+1||seconds<0))return j({error:'Dados de reprodução inválidos.'},400);
  const completion=action==='watch'?Math.min(1,seconds/duration):0;
- if(action==='watch'&&seconds<2&&completion<.8)return j({ok:true,recorded:false});
+ if(action==='watch'&&seconds<.75&&completion<.8)return j({ok:true,recorded:false});
+ if(!await rateAllow(env,user.id,action,action==='watch'?90:30,60))return rateDenied();
  await env.DB.prepare('INSERT INTO watch_history(user_id,video_id,watched_seconds,completion,dismissed,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,video_id) DO UPDATE SET watched_seconds=MAX(watch_history.watched_seconds,excluded.watched_seconds),completion=MAX(watch_history.completion,excluded.completion),dismissed=MAX(watch_history.dismissed,excluded.dismissed),updated_at=excluded.updated_at').bind(user.id,id,action==='watch'?Math.min(duration,seconds):0,completion,action==='dismiss'?1:0,Date.now()).run();
  return j({ok:true,recorded:true});
 }

@@ -24,6 +24,8 @@ const row=(await (await call('/api/videos',{},'u2')).json()).videos[0];assert.eq
 const g=await upload(bytes,'short','video/mp4','Games','u3');assert.equal(g.status,201);const gameId=(await g.json()).id;
 const rec=(await (await call('/api/videos',{},'u2')).json());assert.ok(rec.recommended.includes(gameId));assert.equal(rec.videos.find(v=>v.id===gameId).author,'Criador u3');
 const watch=(videoId,user,seconds=2,duration=2)=>call('/api/videos/'+videoId+'/watch',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({seconds,duration})},user);
+assert.equal((await (await watch(gameId,'u2',.2,10)).json()).recorded,false);
+assert.equal((await (await watch(gameId,'u2',1,10)).json()).recorded,true);
 assert.equal((await watch(gameId,'u2')).status,200);assert.equal(db.prepare('SELECT completion FROM watch_history WHERE user_id=? AND video_id=?').get('u2',gameId).completion,1);
 assert.equal((await (await watch(gameId,'u3')).json()).recorded,false);
 assert.equal((await call('/api/videos/'+gameId+'/dismiss',{method:'POST'},'u2')).status,200);
