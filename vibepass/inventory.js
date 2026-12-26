@@ -56,42 +56,40 @@ app.get('/api/admin/inventory',async(req,res)=>{try{await admin(req);await setup
 // Reserva avulsa (sem pedido) desativada: permitiria segurar estoque sem pagamento.
 // A reserva agora nasce junto com o pedido em POST /api/checkout/orders.
 app.post('/api/inventory/reserve',(req,res)=>res.status(410).json({error:'Use o checkout para reservar ingressos.'}));
+// Ajuste de capacidade declarada, sem gerar ingressos ou alterar disponibilidade verificada.
 app.post('/api/admin/inventory/bulk-adjust',async(req,res)=>{
   try{
-    const uid=await admin(req);await setup();
-    const delta=Number(req.body?.delta||0);
-    if(!Number.isInteger(delta)||delta===0||Math.abs(delta)>10000)return res.status(400).json({error:'Ajuste inválido.'});
+    const uid=await admin(req);
+    const {delta,confirmed}=req.body||{};
+    if(![-100,-10,-1,1,10,100].includes(delta)||confirmed!==true)
+      return res.status(400).json({error:'Ajuste inválido ou não confirmado.'});
+    await setup();
     const c=await pool.connect();
     try{
       await c.query('BEGIN');
-      const {rows:targets}=await c.query("SELECT sku,declared,verified,sold FROM vp_inventory WHERE price_cents IS NOT NULL FOR UPDATE");
+      // Mesma ordem de bloqueio e mesmas restrições de edição individual.
+      const {rows:targets}=await c.query(
+        'SELECT sku,declared,verified,sold,sales_enabled FROM vp_inventory WHERE price_cents IS NOT NULL AND sku<>$1 ORDER BY sku FOR UPDATE',
+        [sandboxFixture.SKU]);
+      const adjusted=[],skipped=[];
       for(const t of targets){
-        if(delta>0){
-          for(let k=0;k<delta;k++){
-            const candId=crypto.randomUUID();
-            const h=crypto.createHash('sha256').update(t.sku+':bulk:'+candId).digest('hex');
-            const rHash=crypto.createHash('sha256').update(JSON.stringify(['bulk',candId])).digest('hex');
-            await c.query('INSERT INTO vp_pdf_candidates(id,sku,pdf_hash,filename) VALUES($1,$2,$3,$4)',[candId,t.sku,h,`ingresso_${t.sku}_${t.verified+k+1}.pdf`]);
-            await c.query('INSERT INTO vp_ticket_register(id,sku,issuer_ref_hash,pdf_hash) VALUES($1,$2,$3,$4)',[crypto.randomUUID(),t.sku,rHash,h]);
-            await c.query("INSERT INTO vp_pdf_reviews(candidate_id,reviewer_uid,issuer,evidence,decision,transferable) VALUES($1,$2,'Lote','Ajuste rápido em lote','accepted',true)",[candId,uid]);
-          }
-          await c.query("UPDATE vp_inventory SET verified=verified+$2, declared=GREATEST(declared,verified+$2), sales_enabled=true WHERE sku=$1",[t.sku,delta]);
-        }else{
-          const removeQty=Math.min(Math.abs(delta),Math.max(0,t.verified-t.sold));
-          if(removeQty>0){
-            await c.query(`DELETE FROM vp_ticket_register WHERE id IN (SELECT id FROM vp_ticket_register WHERE sku=$1 AND status='available' AND NOT EXISTS(SELECT 1 FROM vp_order_tickets a WHERE a.ticket_id=vp_ticket_register.id) LIMIT $2)`,[t.sku,removeQty]);
-            await c.query("UPDATE vp_inventory SET verified=GREATEST(sold,verified-$2) WHERE sku=$1",[t.sku,removeQty]);
-          }
+        if(t.sales_enabled){skipped.push({sku:t.sku,reason:'vendas abertas'});continue;}
+        const {rows:[n]}=await c.query('SELECT count(*)::integer AS n FROM vp_pdf_candidates WHERE sku=$1',[t.sku]);
+        const next=t.declared+delta;
+        if(next<Math.max(t.verified,t.sold,n.n)||next>100000){
+          skipped.push({sku:t.sku,reason:'limite de estoque ou registros existentes'});continue;
         }
+        await c.query('UPDATE vp_inventory SET declared=$2 WHERE sku=$1',[t.sku,next]);
+        await c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)',
+          [uid,t.sku,'bulk_adjust',JSON.stringify({delta,before:t.declared,after:next,field:'declared'})]);
+        adjusted.push({sku:t.sku,before:t.declared,after:next});
       }
-      await c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)',[uid,'ALL','bulk_adjust',JSON.stringify({delta})]);
       await c.query('COMMIT');
-      res.json({ok:true});
+      res.json({ok:true,delta,adjusted,skipped,field:'declared'});
     }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
   }catch(e){report(e,res)}
 });
 
-   
 app.patch('/api/admin/inventory/:sku',async(req,res)=>{try{const uid=await admin(req);await setup();const {declared,price_cents}=req.body||{};if(!Number.isInteger(declared)||declared<0||declared>100000||!(price_cents===null||Number.isInteger(price_cents)&&price_cents>0&&price_cents<=100000000))return res.status(400).json({error:'Quantidade ou preço inválido.'});const c=await pool.connect();try{await c.query('BEGIN');const {rows:[i]}=await c.query('SELECT * FROM vp_inventory WHERE sku=$1 FOR UPDATE',[req.params.sku]);if(!i){await c.query('ROLLBACK');return res.status(404).json({error:'Evento não encontrado.'})}const {rows:[n]}=await c.query('SELECT count(*)::integer AS n FROM vp_pdf_candidates WHERE sku=$1',[i.sku]);if(i.sales_enabled||declared<Math.max(i.verified,n.n)){await c.query('ROLLBACK');return res.status(409).json({error:'Não é possível reduzir abaixo dos registros existentes ou editar enquanto vendas estiverem abertas.'})}await c.query('UPDATE vp_inventory SET declared=$2,price_cents=$3 WHERE sku=$1',[i.sku,declared,price_cents]);await c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)',[uid,i.sku,'edit',JSON.stringify({before:{declared:i.declared,price_cents:i.price_cents},after:{declared,price_cents}})]);await c.query('COMMIT');res.json({ok:true})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch(e){report(e,res)}});
 app.post('/api/admin/inventory/:sku/pdfs',async(req,res)=>{try{const uid=await admin(req);await setup();const items=req.body?.items;if(!Array.isArray(items)||!items.length||items.length>15||items.some(x=>!x||typeof x.hash!=='string'||!/^[a-f0-9]{64}$/.test(x.hash)||typeof x.name!=='string'||x.name.length<1||x.name.length>150))return res.status(400).json({error:'Lote inválido.'});const c=await pool.connect();try{await c.query('BEGIN');const {rows:[i]}=await c.query('SELECT * FROM vp_inventory WHERE sku=$1 FOR UPDATE',[req.params.sku]);if(!i||i.sales_enabled){await c.query('ROLLBACK');return res.status(409).json({error:'Evento indisponível para cadastro.'})}const {rows:[n]}=await c.query('SELECT count(*)::integer AS n FROM vp_pdf_candidates WHERE sku=$1',[i.sku]);let added=0,duplicates=0,full=0;for(const x of items){const d=await c.query('SELECT 1 FROM vp_pdf_candidates WHERE pdf_hash=$1 UNION ALL SELECT 1 FROM vp_ticket_register WHERE pdf_hash=$1 LIMIT 1',[x.hash]);if(d.rowCount){duplicates++;continue}if(n.n+added>=i.declared){full++;continue}const r=await c.query('INSERT INTO vp_pdf_candidates(id,sku,pdf_hash,filename) VALUES($1,$2,$3,$4) ON CONFLICT(pdf_hash) DO NOTHING',[crypto.randomUUID(),i.sku,x.hash,x.name]);if(r.rowCount)added++;else duplicates++}await c.query('INSERT INTO vp_inventory_audit(uid,sku,action,details) VALUES($1,$2,$3,$4)',[uid,i.sku,'pdf_candidates',JSON.stringify({added,duplicates,full})]);await c.query('COMMIT');res.json({added,duplicates,full})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch(e){report(e,res)}});
 
