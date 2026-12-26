@@ -5,13 +5,30 @@ async function creatorAnalytics(env,user,u){
  if(![7,28].includes(days))return j({error:'Escolha 7 ou 28 dias.'},400);
  const now=Date.now(),day=86400000,end=new Date(now).toISOString().slice(0,10),start=new Date(Math.floor(now/day)*day-(days-1)*day).toISOString().slice(0,10);
  const owner=user.id;
- const [summary,series,rows,followers,retention]=await Promise.all([
+ const cutoff=Math.max(Math.floor(now/day)*day-(days-1)*day,Date.parse(FEATURES.analyticsFrom));
+ const [summary,series,rows,followers,retention,growth,videoRetention,goals]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS videos,COALESCE(SUM(v.views),0) AS views,COALESCE(SUM((SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id)),0) AS likes,COALESCE(SUM((SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id AND c.moderation_status='visible')),0) AS comments FROM videos v WHERE v.owner=? AND v.format='short'").bind(owner).first(),
   env.DB.prepare("SELECT d.day,SUM(d.views) AS views FROM video_daily_views d JOIN videos v ON d.video_id=v.id WHERE v.owner=? AND v.format='short' AND d.day BETWEEN ? AND ? GROUP BY d.day ORDER BY d.day").bind(owner,start,end).all(),
   env.DB.prepare("SELECT v.id,v.title,v.views,v.moderation_status,v.created_at,(SELECT COUNT(*) FROM likes l WHERE l.video_id=v.id) AS likes,(SELECT COUNT(*) FROM comments c WHERE c.video_id=v.id AND c.moderation_status='visible') AS comments,COALESCE((SELECT SUM(d.views) FROM video_daily_views d WHERE d.video_id=v.id AND d.day BETWEEN ? AND ?),0) AS period_views FROM videos v WHERE v.owner=? AND v.format='short' ORDER BY period_views DESC,v.views DESC,v.created_at DESC LIMIT 200").bind(start,end,owner).all(),
   env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE creator_id=?").bind(owner).first(),
-  env.DB.prepare("SELECT COUNT(*) AS samples,COUNT(DISTINCT h.user_id) AS viewers,AVG(h.watched_seconds) AS avg_seconds,AVG(h.completion) AS avg_completion FROM watch_history h JOIN videos v ON v.id=h.video_id JOIN profiles p ON p.user_id=h.user_id WHERE v.owner=? AND v.format='short' AND p.personalized=1 AND h.user_id<>v.owner AND h.watched_seconds>0 AND h.updated_at>=?").bind(owner,Math.max(Math.floor(now/day)*day-(days-1)*day,Date.parse(FEATURES.analyticsFrom))).first()
+  env.DB.prepare("SELECT COUNT(*) AS samples,COUNT(DISTINCT h.user_id) AS viewers,AVG(h.watched_seconds) AS avg_seconds,AVG(h.completion) AS avg_completion FROM watch_history h JOIN videos v ON v.id=h.video_id JOIN profiles p ON p.user_id=h.user_id WHERE v.owner=? AND v.format='short' AND p.personalized=1 AND h.user_id<>v.owner AND h.watched_seconds>0 AND h.updated_at>=?") .bind(owner,cutoff).first(),
+  env.DB.prepare('SELECT day,gained,lost FROM creator_follow_daily WHERE creator_id=? AND day BETWEEN ? AND ? ORDER BY day').bind(owner,start,end).all(),
+  env.DB.prepare("SELECT h.video_id,AVG(h.completion) AS avg_completion,AVG(h.watched_seconds) AS avg_seconds,COUNT(*) AS samples FROM watch_history h JOIN videos v ON v.id=h.video_id JOIN profiles p ON p.user_id=h.user_id WHERE v.owner=? AND v.format='short' AND p.personalized=1 AND h.user_id<>v.owner AND h.watched_seconds>0 AND h.updated_at>=? GROUP BY h.video_id HAVING COUNT(DISTINCT h.user_id)>=5").bind(owner,cutoff).all(),
+  env.DB.prepare('SELECT views_target,followers_target FROM creator_goals WHERE user_id=? AND days=?').bind(owner,days).first()
  ]);
  const daily=Array.from({length:days},(_,i)=>{const date=new Date(Math.floor(now/day)*day-(days-1-i)*day).toISOString().slice(0,10);return {date,views:date<FEATURES.analyticsFrom?null:Number(series.results.find(x=>x.day===date)?.views||0)}});
- return j({days,start,end,tracking_since:FEATURES.analyticsFrom,totals:{...summary,followers:followers.n},period_views:daily.reduce((sum,x)=>sum+(x.views||0),0),daily,videos:rows.results,retention:retention.viewers>=5?{avg_seconds:retention.avg_seconds,avg_completion:retention.avg_completion,samples:retention.samples}:null});
+ const followDaily=daily.map(x=>{const r=growth.results.find(g=>g.day===x.date);return {date:x.date,gained:x.date<FEATURES.followAnalyticsFrom?null:Number(r?.gained||0),lost:x.date<FEATURES.followAnalyticsFrom?null:Number(r?.lost||0)}});
+ const gained=followDaily.reduce((n,x)=>n+(x.gained||0),0),lost=followDaily.reduce((n,x)=>n+(x.lost||0),0);
+ const engagement=(views,likes,comments)=>Number(views)>0?100*(Number(likes)+Number(comments))/Number(views):null;
+ const perVideo=new Map(videoRetention.results.map(x=>[x.video_id,x]));
+ return j({days,start,end,tracking_since:FEATURES.analyticsFrom,follow_tracking_since:FEATURES.followAnalyticsFrom,totals:{...summary,followers:followers.n,interactions_per_100_views:engagement(summary.views,summary.likes,summary.comments)},follower_growth:{gained,lost,net:gained-lost,daily:followDaily},goals:goals||{views_target:0,followers_target:0},period_views:daily.reduce((sum,x)=>sum+(x.views||0),0),daily,videos:rows.results.map(v=>({...v,interactions_per_100_views:engagement(v.views,v.likes,v.comments),retention:perVideo.get(v.id)||null})),retention:retention.viewers>=5?{avg_seconds:retention.avg_seconds,avg_completion:retention.avg_completion,samples:retention.samples}:null});
+}
+
+async function saveCreatorGoals(req,env,user){
+ if(!user)return j({error:'Entre na sua conta.'},401);
+ const data=await req.json(),days=data.days,views=data.views_target,followers=data.followers_target;
+ if(![7,28].includes(days)||![views,followers].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000))return j({error:'Defina metas inteiras entre 0 e 1 bilhão.'},400);
+ if(!await rateAllow(env,user.id,'creator_goals',20,60))return rateDenied();
+ await env.DB.prepare('INSERT INTO creator_goals(user_id,days,views_target,followers_target) VALUES(?,?,?,?) ON CONFLICT(user_id,days) DO UPDATE SET views_target=excluded.views_target,followers_target=excluded.followers_target').bind(user.id,days,views,followers).run();
+ return j({ok:true});
 }

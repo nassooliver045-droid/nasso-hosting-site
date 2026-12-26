@@ -44,6 +44,7 @@ if(!p.startsWith('/api/')){const asset=method==='GET'?pwaAsset(p):null;if(asset)
 try{
 if(['PUT','POST','DELETE','PATCH'].includes(method)&&req.headers.get('origin')&&req.headers.get('origin')!==u.origin)return j({error:'Origem não autorizada.'},403);
 if(p==='/api/studio/analytics'&&method==='GET')return await creatorAnalytics(env,user,u);
+if(p==='/api/studio/goals'&&method==='PUT')return await saveCreatorGoals(req,env,user);
 if(p.startsWith('/api/admin/privacy'))return await privacyAdmin(req,env,user,u);
 if(p.startsWith('/api/account/'))return await privacyApi(req,env,user,u);
 if(p.startsWith('/api/admin/'))return await adminApi(req,env,user,u);

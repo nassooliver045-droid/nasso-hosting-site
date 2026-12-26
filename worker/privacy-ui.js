@@ -1,4 +1,4 @@
-const privacyExportSections=['profile','videos','comments','likes','following','history','messages','blocks','reports','requests'];
+const privacyExportSections=['profile','videos','comments','likes','following','history','messages','blocks','reports','requests','creator_goals','creator_growth'];
 function privacyCenter(){
  if(!me){signIn();return}
  let dialog=$('#accountPrivacy');if(!dialog){dialog=document.createElement('dialog');dialog.id='accountPrivacy';document.body.append(dialog)}

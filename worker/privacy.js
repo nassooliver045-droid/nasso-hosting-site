@@ -8,6 +8,8 @@ const privacySections={
  messages:'SELECT m.id,CASE WHEN m.sender_id=? THEN 1 ELSE 0 END AS sent,m.body,m.created_at,m.read_at FROM direct_messages m WHERE m.sender_id=? OR m.recipient_id=? ORDER BY created_at,id',
  blocks:'SELECT p.handle,b.created_at FROM user_blocks b JOIN profiles p ON p.user_id=b.blocked_id WHERE b.blocker_id=? ORDER BY created_at,p.handle',
  reports:'SELECT id,target_type,target_id,category,detail,status,created_at,reviewed_at,review_note FROM reports WHERE reporter_id=? ORDER BY created_at,id',
+ creator_goals:'SELECT days,views_target,followers_target FROM creator_goals WHERE user_id=? ORDER BY days',
+ creator_growth:'SELECT day,gained,lost FROM creator_follow_daily WHERE creator_id=? ORDER BY day',
  requests:'SELECT id,kind,status,created_at,updated_at FROM privacy_requests WHERE user_id=? ORDER BY created_at,id'
 };
 async function privacyApi(req,env,user,u){

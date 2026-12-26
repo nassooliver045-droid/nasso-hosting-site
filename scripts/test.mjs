@@ -133,12 +133,30 @@ assert.equal(creatorMetrics.totals.videos,1);
 assert.equal(creatorMetrics.videos[0].id,modId);
 assert.equal(creatorMetrics.videos[0].period_views,1);
 assert.equal(creatorMetrics.period_views,1);
-assert.equal(creatorMetrics.retention,null);
+assert.equal(creatorMetrics.retention,null);assert.equal(creatorMetrics.videos[0].retention,null);
 const otherMetrics=await (await studio('u3')).json();
 assert.equal(otherMetrics.totals.videos,0);assert.equal(otherMetrics.period_views,0);assert.equal(otherMetrics.videos.length,0);
 for(let i=0;i<5;i++){const viewer='analytics-viewer-'+i;await register(viewer,'metrics'+i,true);assert.equal((await watch(modId,viewer,2,2)).status,200);}
-const ret=(await (await studio('u1')).json()).retention;assert.equal(ret.samples,5);assert.equal(ret.avg_completion,1);assert.equal(ret.avg_seconds,2);
+const retResult=(await (await studio('u1')).json());const ret=retResult.retention;assert.equal(retResult.videos[0].retention.avg_completion,1);assert.equal(ret.samples,5);assert.equal(ret.avg_completion,1);assert.equal(ret.avg_seconds,2);
 await call('/api/history',{method:'DELETE'},'analytics-viewer-0');assert.equal((await (await studio('u1')).json()).retention,null);
+assert.equal((await (await studio('u1')).json()).videos[0].retention,null);
+const beforeGrowth=(await (await studio('u1')).json()).follower_growth;
+assert.equal((await call(modPath+'/follow',{method:'POST'},'analytics-viewer-2')).status,200);
+assert.equal((await call(modPath+'/follow',{method:'POST'},'analytics-viewer-2')).status,200);
+const afterGrowth=(await (await studio('u1')).json()).follower_growth;
+assert.equal(afterGrowth.gained,beforeGrowth.gained+1);assert.equal(afterGrowth.lost,beforeGrowth.lost+1);assert.equal(afterGrowth.net,beforeGrowth.net);
+assert.ok(afterGrowth.daily.some(x=>x.date<'2026-12-26'&&x.gained===null));
+const goal=(user,body)=>call('/api/studio/goals',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)},user);
+assert.equal((await goal(null,{days:7,views_target:100,followers_target:10})).status,401);
+assert.equal((await goal('u1',{days:7,views_target:-1,followers_target:10})).status,400);
+assert.equal((await goal('u1',{days:7,views_target:100,followers_target:10})).status,200);
+assert.deepEqual((await (await studio('u1',7)).json()).goals,{views_target:100,followers_target:10});
+assert.deepEqual((await (await studio('u1',28)).json()).goals,{views_target:0,followers_target:0});
+assert.deepEqual((await (await studio('u3',7)).json()).goals,{views_target:0,followers_target:0});
+assert.equal((await (await call('/api/account/export?section=creator_goals',{},'u1')).json()).items[0].views_target,100);
+assert.ok((await (await call('/api/account/export?section=creator_growth',{},'u1')).json()).items.length>0);
+console.log('Studio growth tests passed: actual follow/unfollow changes, no invented history, private goals, per-video retention and data export.');
+
 const manifest=await call('/manifest.webmanifest');assert.equal(manifest.status,200);const app=await manifest.json();assert.equal(app.display,'standalone');assert.equal(app.start_url,'/');assert.equal(app.icons.length,2);
 for(const image of app.icons){const r=await call(image.src);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/png');const data=new Uint8Array(await r.arrayBuffer());assert.deepEqual([...data.slice(0,8)],[137,80,78,71,13,10,26,10]);}
 const sw=await call('/sw.js');assert.equal(sw.status,200);assert.equal(sw.headers.get('service-worker-allowed'),'/');const swBody=await sw.text();assert.ok(swBody.includes("req.mode!=='navigate'"));assert.ok(!swBody.includes('caches.open'));
