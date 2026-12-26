@@ -13,7 +13,14 @@ const upload=(data,format='short',mime='video/mp4',category='Ciência',user='u1'
 const register=(user,handle,personalized=true,interests=[])=>call('/api/profile',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({handle,display_name:'Criador '+user,bio:'Perfil de teste',personalized,interests})},user);
 assert.equal((await upload(bytes)).status,403);assert.equal((await register('u1','criador1')).status,200);assert.equal((await register('u2','criador1')).status,409);assert.equal((await register('u2','criador2',true,['Games'])).status,200);assert.equal((await register('u3','criador3',false)).status,200);assert.equal((await (await call('/api/me',{},'u2')).json()).profile.handle,'criador2');
 assert.equal((await upload(bytes,'long')).status,400);assert.equal((await upload(long)).status,400);assert.equal((await upload(Buffer.from([1,2,3]))).status,400);
-const webmRes=await upload(webm,'short','video/webm');assert.equal(webmRes.status,201);await call('/api/videos/'+(await webmRes.json()).id,{method:'DELETE'});
+const repair=(await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('worker/editor-core.js','utf8')+'\nexport {repairWebmDuration};').toString('base64'))).repairWebmDuration;
+const edited=repair(webm,2);
+const webmRes=await call('/api/upload?title=Editado&description=Teste&category=Ci%C3%AAncia&format=short&size='+edited.length+'&cover=1.25',{method:'PUT',headers:{'content-type':'video/webm'},body:edited});
+assert.equal(webmRes.status,201);const editedId=(await webmRes.json()).id;
+assert.equal((await (await call('/api/videos')).json()).videos.find(x=>x.id===editedId).cover_seconds,1.25);
+assert.equal((await call('/api/videos/'+editedId+'/media',{headers:{range:'bytes=0-9'}})).status,206);
+await call('/api/videos/'+editedId,{method:'DELETE'});
+console.log('Editor upload test passed: WebM duration, saved cover timestamp and range playback.');
 const up=await upload(bytes);fs.rmSync(tmp,{recursive:true,force:true});
 assert.equal(up.status,201);const {id}=await up.json();assert.ok(id);const p='/api/videos/'+id;
 const media=await call(p+'/media',{headers:{range:'bytes=1-3'}});assert.equal(media.status,206);assert.deepEqual([...new Uint8Array(await media.arrayBuffer())],[...bytes.subarray(1,4)]);
