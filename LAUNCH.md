@@ -25,3 +25,6 @@
 - Busca variedade de autores e temas, com oportunidade periódica para criadores ainda desconhecidos, sem garantir alcance. A opção “Não tenho interesse” exclui aquele vídeo das recomendações até a limpeza do histórico; a aba de vídeos novos permanece independente.
 - Sem personalização ativada, usa apenas sinais públicos, sem histórico, curtidas pessoais, interesses ou seguidores pessoais. Não altera as regras de moderação, bloqueio ou cadastro.
 - Modelo heurístico inicial, validado em cenários sintéticos. Medir resultados com usuários reais antes de alterar pesos; a beta pequena não permite afirmar ganhos de retenção.
+## Tendências da beta
+- A aba Em alta, acessível também em Explorar, classifica até 50 vídeos curtos entre os candidatos visíveis do feed (até 200), com pelo menos 3 visualizações registradas nos últimos 7 dias UTC, limitados ao início da coleta. Favorece visualizações dos dois dias mais recentes e comentários visíveis com contribuição limitada. Não usa total vitalício, curtidas sem data, dados individuais de reprodução ou conteúdo ilustrativo.
+- Categorias mostram a soma das visualizações dos vídeos elegíveis. O ranking não mede visitantes únicos, não garante alcance e pode ficar vazio até haver atividade suficiente. Moderação e bloqueios mantêm o escopo dos resultados.

@@ -153,6 +153,21 @@ assert.equal((await (await privacy('requests',{},'u3')).json()).items[0].status,
 for(const p of ['/termos','/privacidade','/comunidade'])assert.equal((await call(p)).status,200);
 assert.equal((await call('/admin/privacy',{},'u1')).status,403);assert.equal((await call('/admin/privacy',{},'admin')).status,200);
 console.log('Privacy tests passed: scoped export, private messages, deletion request confirmation, duplicate prevention, admin-only queue and policy routes.');
+// Trending uses actual daily counters, not lifetime totals or illustrative tiles.
+const beforeTrend=(await (await call('/api/videos',{},'u2')).json()).trending;
+assert.equal(beforeTrend.items.some(v=>v.id===modId),false);
+for(const viewer of ['trend-viewer-1','trend-viewer-2','trend-viewer-3'])assert.equal((await call(modPath+'/view',{method:'POST'},viewer)).status,200);
+const high=(await (await call('/api/videos',{},'u2')).json()).trending;
+assert.equal(high.items[0].id,modId);assert.equal(high.items[0].views7,4);
+assert.ok(high.categories.some(c=>c.views===4));
+assert.equal((await moderate('videos',modId,'hidden','Teste de tendência')).status,200);
+assert.equal((await (await call('/api/videos',{},'u2')).json()).trending.items.length,0);
+assert.equal((await moderate('videos',modId,'published','Restaurar teste de tendência')).status,200);
+assert.equal((await social('block/criador1',json({blocked:true}),'u3')).status,200);
+assert.equal((await (await call('/api/videos',{},'u3')).json()).trending.items.length,0);
+assert.equal((await social('block/criador1',json({blocked:false}),'u3')).status,200);
+assert.ok((await (await call('/')).text()).includes('Ainda não há vídeos em alta'));
+console.log('Trending tests passed: minimum activity, real daily views, categories, moderation, blocks and empty state.');
 const loadStart=performance.now();
 const loadResponses=await Promise.all(Array.from({length:100},(_,i)=>call(i%2?'/api/videos':'/api/studio/analytics?days=7',{},'u1')));
 assert.ok(loadResponses.every(r=>r.status===200));console.log('Local in-memory read burst: 100 requests, all HTTP 200, '+Math.round(performance.now()-loadStart)+' ms; not production capacity.');

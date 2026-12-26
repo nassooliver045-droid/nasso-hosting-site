@@ -50,7 +50,7 @@ if(p.startsWith('/api/admin/'))return await adminApi(req,env,user,u);
 if(p.startsWith('/api/social/'))return await socialApi(req,env,user,u);
 if(p==='/api/reports'&&method==='POST')return await reportCreate(req,env,user);
 if(p==='/api/me'&&method==='GET'){const profile=await profileOf(env,user?.id);return j({user,profile:clientProfile(profile),admin:isAdmin(req,env,user)});}
-if(p==='/api/videos'&&method==='GET'){const rows=await getVideos(env,user),profile=await profileOf(env,user?.id);const [history,likes]=await recommendationInputs(env,user,profile);return j({videos:rows,recommended:rankVideos(rows,profile,history,likes).map(v=>v.id),my_videos:user?await getVideos(env,user,user.id,true):[]});}
+if(p==='/api/videos'&&method==='GET'){const rows=await getVideos(env,user),profile=await profileOf(env,user?.id);const [[history,likes],trending,myVideos]=await Promise.all([recommendationInputs(env,user,profile),trendingFor(env,rows),user?getVideos(env,user,user.id,true):[]]);return j({videos:rows,recommended:rankVideos(rows,profile,history,likes).map(v=>v.id),trending,my_videos:myVideos});}
 if(p==='/api/profile'&&method==='PUT'){
  if(!user)return j({error:'Entre na sua conta.'},401);
  if((await profileOf(env,user.id))?.status==='suspended')return j({error:'Sua conta está suspensa.'},403);

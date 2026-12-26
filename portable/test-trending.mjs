@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const rank=(await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('worker/trending.js','utf8')+'\nexport default rankTrending;').toString('base64'))).default;
+const v=(id,category,format='short')=>({id,category,format,created_at:1,views:99999});
+const videos=[v('recent','Ciência'),v('old','Games'),v('quiet','Ciência'),v('long','Games','long'),v('none','Ciência')];
+const activity=[{video_id:'recent',views7:6,views2:6,comments:1},{video_id:'old',views7:8,views2:0,comments:0},{video_id:'quiet',views7:2,views2:2,comments:100},{video_id:'long',views7:100,views2:100},{video_id:'hidden',views7:100,views2:100}];
+const t=rank(videos,activity);
+assert.deepEqual(t.items.map(x=>x.id),['recent','old']);
+assert.deepEqual(t.categories.map(x=>x.category),['Games','Ciência']);
+assert.deepEqual(rank(videos,[]),{items:[],categories:[]});
+console.log('PASS: recent activity wins, minimum threshold, hidden/long exclusion, no fabricated or lifetime trends.');
