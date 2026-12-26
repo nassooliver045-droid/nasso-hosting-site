@@ -52,7 +52,7 @@ await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.rel
 async function admin(req){const uid=await identity(req);if(!process.env.VP_ADMIN_UID||uid!==process.env.VP_ADMIN_UID)throw Error('ADMIN_REQUIRED');return uid}
 const report=(e,res)=>res.status(e.message==='ADMIN_REQUIRED'?403:e.message==='LOGIN_REQUIRED'?401:503).json({error:e.message==='ADMIN_REQUIRED'?'Acesso administrativo não autorizado.':e.message==='LOGIN_REQUIRED'?'Faça login.':'Estoque indisponível. Verifique a configuração do banco de dados.'});
 app.get('/api/inventory/status',async(req,res)=>{try{await setup();res.json({connected:true,salesEnabled:false})}catch{res.status(503).json({connected:false,salesEnabled:false,error:'Banco de estoque não conectado.'})}});
-app.get('/api/admin/inventory',async(req,res)=>{try{await admin(req);await setup();const {rows}=await pool.query(`SELECT i.*,(SELECT count(*)::integer FROM vp_pdf_candidates p WHERE p.sku=i.sku) AS registered,COALESCE((SELECT sum(qty) FROM vp_reservations r WHERE r.sku=i.sku AND r.status='held' AND r.expires_at>now()),0)::integer AS reserved FROM vp_inventory i ORDER BY event_name,sector`);res.json({items:rows.map(r=>({...r,available:r.sales_enabled?Math.max(0,r.verified-r.sold-r.reserved):0}))})}catch(e){report(e,res)}});
+app.get('/api/admin/inventory',async(req,res)=>{try{await admin(req);await setup();const {rows}=await pool.query(`SELECT i.*,(SELECT count(*)::integer FROM vp_pdf_candidates p WHERE p.sku=i.sku) AS registered,COALESCE((SELECT sum(qty) FROM vp_reservations r WHERE r.sku=i.sku AND r.status='held' AND r.expires_at>now()),0)::integer AS reserved FROM vp_inventory i WHERE i.sku NOT LIKE 'shakira-%' ORDER BY event_name,sector`);res.json({items:rows.map(r=>({...r,available:r.sales_enabled?Math.max(0,r.verified-r.sold-r.reserved):0}))})}catch(e){report(e,res)}});
 // Reserva avulsa (sem pedido) desativada: permitiria segurar estoque sem pagamento.
 // A reserva agora nasce junto com o pedido em POST /api/checkout/orders.
 app.post('/api/inventory/reserve',(req,res)=>res.status(410).json({error:'Use o checkout para reservar ingressos.'}));
@@ -69,7 +69,7 @@ app.post('/api/admin/inventory/bulk-adjust',async(req,res)=>{
       await c.query('BEGIN');
       // Mesma ordem de bloqueio e mesmas restrições de edição individual.
       const {rows:targets}=await c.query(
-        'SELECT sku,declared,verified,sold,sales_enabled FROM vp_inventory WHERE price_cents IS NOT NULL AND sku<>$1 ORDER BY sku FOR UPDATE',
+        "SELECT sku,declared,verified,sold,sales_enabled FROM vp_inventory WHERE price_cents IS NOT NULL AND sku<>$1 AND sku NOT LIKE 'shakira-%' ORDER BY sku FOR UPDATE",
         [sandboxFixture.SKU]);
       const adjusted=[],skipped=[];
       for(const t of targets){
