@@ -108,9 +108,8 @@ dialog .close:hover{background:#e2d9fa}
     window.gtag=function(){window.dataLayer.push(arguments)};
     g('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
     g('js',new Date());
-    g('config',id,{send_page_view:false,page_location:safeUrl,page_referrer:ref,allow_google_signals:false,allow_ad_personalization_signals:false});
+    g('config',id,{send_page_view:true,page_title:'VibePass | Agenda de eventos',page_location:safeUrl,page_referrer:ref,allow_google_signals:false,allow_ad_personalization_signals:false});
     const tag=document.createElement('script');tag.async=true;tag.referrerPolicy='no-referrer';tag.src='https://www.googletagmanager.com/gtag/js?id='+id;document.head.append(tag);
-    send('page_view',{page_title:'VibePass | Agenda de eventos'});
   }
   function choose(value){
     decision=value;try{localStorage.setItem(key,value)}catch{}
