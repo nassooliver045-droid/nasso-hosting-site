@@ -1,0 +1,10 @@
+dist/
+site.tar.gz
+
+.env
+.env.*
+!.env.example
+vertice-data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

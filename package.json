@@ -1,18 +1,19 @@
 {
-  "name": "nasso-hosting",
-  "version": "1.0.0",
+  "name": "vertice",
   "private": true,
-  "description": "API da area do cliente Nasso Hosting com integracao Pterodactyl",
-  "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=20" },
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "bash scripts/build.sh && node scripts/dev.mjs",
+    "build:render": "VERTICE_PORTABLE_BUILD=1 bash scripts/build.sh",
+    "start:render": "node portable/server.mjs"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
-    "cors": "^2.8.5",
-    "express": "^4.21.2",
-    "express-rate-limit": "^7.5.0",
-    "helmet": "^8.0.0",
-    "jsonwebtoken": "^9.0.2",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "@aws-sdk/client-s3": "^3.750.0"
   }
 }

@@ -1,0 +1,49 @@
+const privacySections={
+ profile:'SELECT handle,display_name,bio,interests,personalized,dm_policy,created_at,status FROM profiles WHERE user_id=?',
+ videos:'SELECT id,title,description,category,format,mime,bytes,created_at,views,moderation_status FROM videos WHERE owner=? ORDER BY created_at,id',
+ comments:'SELECT id,video_id,body,created_at,moderation_status FROM comments WHERE user_id=? ORDER BY created_at,id',
+ likes:'SELECT video_id FROM likes WHERE user_id=? ORDER BY video_id',
+ following:'SELECT p.handle FROM follows f JOIN profiles p ON p.user_id=f.creator_id WHERE f.user_id=? ORDER BY p.handle',
+ history:'SELECT video_id,watched_seconds,completion,dismissed,updated_at FROM watch_history WHERE user_id=? ORDER BY updated_at,video_id',
+ messages:'SELECT m.id,CASE WHEN m.sender_id=? THEN 1 ELSE 0 END AS sent,m.body,m.created_at,m.read_at FROM direct_messages m WHERE m.sender_id=? OR m.recipient_id=? ORDER BY created_at,id',
+ blocks:'SELECT p.handle,b.created_at FROM user_blocks b JOIN profiles p ON p.user_id=b.blocked_id WHERE b.blocker_id=? ORDER BY created_at,p.handle',
+ reports:'SELECT id,target_type,target_id,category,detail,status,created_at,reviewed_at,review_note FROM reports WHERE reporter_id=? ORDER BY created_at,id',
+ requests:'SELECT id,kind,status,created_at,updated_at FROM privacy_requests WHERE user_id=? ORDER BY created_at,id'
+};
+async function privacyApi(req,env,user,u){
+ if(!user)return j({error:'Entre na sua conta.'},401);
+ const p=u.pathname,m=req.method;
+ if(p==='/api/account/export'&&m==='GET'){
+  const section=u.searchParams.get('section')||'profile',offset=Number(u.searchParams.get('offset')||0);
+  if(!Object.hasOwn(privacySections,section)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return j({error:'Parâmetros inválidos.'},400);
+  const args=section==='messages'?[user.id,user.id,user.id]:[user.id];
+  const rows=(await env.DB.prepare(privacySections[section]+' LIMIT 101 OFFSET ?').bind(...args,offset).all()).results;
+  return j({section,items:rows.slice(0,100),next:rows.length>100?offset+100:null});
+ }
+ if(p==='/api/account/requests'&&m==='GET'){
+  const rows=await env.DB.prepare('SELECT id,kind,status,created_at,updated_at FROM privacy_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 30').bind(user.id).all();return j({items:rows.results});
+ }
+ if(p==='/api/account/requests'&&m==='POST'){
+  const body=await req.json();if(body.kind!=='deletion'||body.confirmation!=='EXCLUIR')return j({error:'Digite EXCLUIR para confirmar a solicitação.'},400);
+  const now=Date.now(),id=crypto.randomUUID();
+  try{await env.DB.prepare('INSERT INTO privacy_requests(id,user_id,kind,created_at,updated_at) VALUES(?,?,?,?,?)').bind(id,user.id,'deletion',now,now).run()}catch(e){if(String(e).includes('UNIQUE'))return j({error:'Você já tem uma solicitação em andamento.'},409);throw e}
+  return j({id,status:'pending'},201);
+ }
+ const cancel=p.match(/^\/api\/account\/requests\/([a-f0-9-]+)$/);
+ if(cancel&&m==='DELETE'){const r=await env.DB.prepare("UPDATE privacy_requests SET status='canceled',updated_at=? WHERE id=? AND user_id=? AND status='pending'").bind(Date.now(),cancel[1],user.id).run();return Number(r.meta?.changes??r.changes??0)>0?j({ok:true}):j({error:'Solicitação não encontrada ou já em análise.'},404);}
+ return j({error:'Rota não encontrada.'},404);
+}
+async function privacyAdmin(req,env,user,u){
+ if(!isAdmin(req,env,user))return j({error:'Acesso restrito.'},403);
+ if(u.pathname==='/api/admin/privacy'&&req.method==='GET'){
+  const offset=Math.max(0,Math.min(100000,parseInt(u.searchParams.get('offset'))||0));
+  const rows=await env.DB.prepare("SELECT r.id,r.kind,r.status,r.created_at,r.updated_at,p.handle,p.display_name FROM privacy_requests r LEFT JOIN profiles p ON p.user_id=r.user_id ORDER BY CASE WHEN r.status='pending' THEN 0 WHEN r.status='reviewing' THEN 1 ELSE 2 END,r.created_at DESC LIMIT 51 OFFSET ?").bind(offset).all();
+  return j({items:rows.results.slice(0,50),next:rows.results.length>50?offset+50:null});
+ }
+ const match=u.pathname.match(/^\/api\/admin\/privacy\/([a-f0-9-]+)$/);
+ if(match&&req.method==='PUT'){
+  const result=await env.DB.prepare("UPDATE privacy_requests SET status='reviewing',updated_at=? WHERE id=? AND status='pending'").bind(Date.now(),match[1]).run();
+  return Number(result.meta?.changes??result.changes??0)>0?j({ok:true}):j({error:'Solicitação não encontrada ou já em análise.'},404);
+ }
+ return j({error:'Rota não encontrada.'},404);
+}

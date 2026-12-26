@@ -1,7 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /admin.html
-Disallow: /api/
-Disallow: /scripts/
-Disallow: /test/
-Sitemap: https://vibepass-ingressos.onrender.com/sitemap.xml

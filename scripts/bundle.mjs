@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+const html=fs.readFileSync('worker/ui.html','utf8');
+const immersiveCSS=fs.readFileSync('worker/immersive.css','utf8');
+const immersiveJS=fs.readFileSync('worker/immersive.js','utf8');
+const features=JSON.parse(fs.readFileSync('worker/features.json','utf8'));
+if(process.env.VERTICE_PORTABLE_BUILD==='1')features.authMode='independent';
+const adminHTML=fs.readFileSync('worker/admin.html','utf8');
+const socialCSS=fs.readFileSync('worker/social.css','utf8');
+const socialUI=fs.readFileSync('worker/social-ui.js','utf8');
+const pwaCSS=fs.readFileSync('worker/app.css','utf8');
+const pwaUI=fs.readFileSync('worker/app-ui.js','utf8');
+const pwaAssets='const PWA_SW='+JSON.stringify(fs.readFileSync('worker/sw.js','utf8'))+';\nconst PWA_ICON_192='+JSON.stringify(fs.readFileSync('worker/icon-192.png').toString('base64'))+';\nconst PWA_ICON_512='+JSON.stringify(fs.readFileSync('worker/icon-512.png').toString('base64'))+';\n';
+const privacyUI=fs.readFileSync('worker/privacy-ui.js','utf8');
+const js='const PRIVACY_ADMIN_HTML='+JSON.stringify(fs.readFileSync('worker/privacy-admin.html','utf8'))+';\n'+fs.readFileSync('worker/privacy.js','utf8')+'\n'+fs.readFileSync('worker/legal.js','utf8')+'\n'+pwaAssets+fs.readFileSync('worker/app-shell.js','utf8')+'\n'+fs.readFileSync('worker/analytics.js','utf8')+'\n'+fs.readFileSync('worker/social.js','utf8')+'\n'+fs.readFileSync('worker/recommendations.js','utf8')+'\n'+fs.readFileSync('worker/admin.js','utf8')+'\n'+fs.readFileSync('worker/index.js','utf8');
+const sheet=fs.existsSync('worker/covers.jpg')?'data:image/jpeg;base64,'+fs.readFileSync('worker/covers.jpg').toString('base64'):'';
+fs.writeFileSync('dist/server/index.js','const FEATURES='+JSON.stringify(features)+';\nconst ADMIN_HTML='+JSON.stringify(adminHTML)+';\nconst HTML='+JSON.stringify(html.replaceAll('__COVERS__',sheet).replaceAll('__FEATURES__',JSON.stringify(features)).replace('__IMMERSIVE_CSS__',()=>immersiveCSS).replace('__IMMERSIVE_JS__',()=>immersiveJS).replace('__SOCIAL_CSS__',()=>socialCSS).replace('__SOCIAL_UI__',()=>socialUI).replace('__APP_CSS__',()=>pwaCSS).replace('__APP_UI__',()=>pwaUI).replace('__PRIVACY_UI__',()=>privacyUI))+';\n'+js);
