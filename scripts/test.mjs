@@ -168,6 +168,22 @@ assert.equal((await (await call('/api/videos',{},'u3')).json()).trending.items.l
 assert.equal((await social('block/criador1',json({blocked:false}),'u3')).status,200);
 assert.ok((await (await call('/')).text()).includes('Ainda não há vídeos em alta'));
 console.log('Trending tests passed: minimum activity, real daily views, categories, moderation, blocks and empty state.');
+// Hashtags are derived from persisted titles/descriptions and never expose hidden videos.
+db.prepare('UPDATE videos SET description=? WHERE id=?').run('Teste #Ciência #CIÊNCIA #curiosidades',modId);
+const tagsResult=(await (await call('/api/videos',{},'u2')).json());
+assert.deepEqual(tagsResult.videos.find(v=>v.id===modId).hashtags,['ciência','curiosidades']);
+assert.equal(tagsResult.hashtags.find(t=>t.tag==='ciência').videos,1);
+assert.equal(tagsResult.hashtags.find(t=>t.tag==='ciência').recentViews,4);
+assert.equal((await moderate('videos',modId,'hidden','Teste hashtag')).status,200);
+assert.equal((await (await call('/api/videos',{},'u2')).json()).hashtags.length,0);
+assert.equal((await moderate('videos',modId,'published','Restaurar hashtag')).status,200);
+assert.equal((await social('block/criador1',json({blocked:true}),'u3')).status,200);
+assert.equal((await (await call('/api/videos',{},'u3')).json()).hashtags.length,0);
+assert.equal((await social('block/criador1',json({blocked:false}),'u3')).status,200);
+const tagHTML=await (await call('/?tag=ci%C3%AAncia')).text();
+assert.ok(tagHTML.includes('Compartilhar hashtag'));assert.ok(tagHTML.includes('data-tag='));
+new Function(tagHTML.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1]);
+console.log('Hashtag integration tests passed: accent/case dedup, real trend counts, hidden/blocked exclusions, shareable page and valid client script.');
 const loadStart=performance.now();
 const loadResponses=await Promise.all(Array.from({length:100},(_,i)=>call(i%2?'/api/videos':'/api/studio/analytics?days=7',{},'u1')));
 assert.ok(loadResponses.every(r=>r.status===200));console.log('Local in-memory read burst: 100 requests, all HTTP 200, '+Math.round(performance.now()-loadStart)+' ms; not production capacity.');

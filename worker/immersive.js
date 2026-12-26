@@ -17,6 +17,7 @@ function cinemaPool(id){
  let pool;
  if(page==='following')pool=videos.filter(v=>v.followed);
  else if(page==='saved')pool=[...videos,...samples].filter(v=>saved.includes(v.id));
+ else if(page==='hashtag')pool=videos.filter(v=>v.hashtags?.includes(activeTag));
  else if(page==='studio')pool=videos.filter(v=>v.owner===me?.id);
  else pool=page==='home'?feedVideos():videos;
  if(!pool.length&&!videos.length)pool=samples;
@@ -94,7 +95,7 @@ function renderCinemaInfo(s,v){
  const alive=()=>cinema===s&&s.pool[s.index]?.id===v.id;
  const name=v.author||'Criador',author=v.handle?'<button class="author-link" data-creator="'+esc(v.handle)+'">'+esc(name)+'</button><small>@'+esc(v.handle)+'</small>':'<strong>'+esc(name)+'</strong><small>'+esc(v.category)+'</small>';
  $('#cinemaAuthor').innerHTML='<div class="cinema-author"><span class="miniavatar">'+esc(name[0].toUpperCase())+'</span><div class="cinema-authname">'+author+'</div>'+(!v.demo&&v.owner!==me?.id?'<button id="cinemaFollow" class="cinema-button follow '+(v.followed?'is-on':'')+'">'+(v.followed?'Seguindo':'Seguir')+'</button>':'')+'</div>';
- $('#cinemaMeta').innerHTML='<h2>'+esc(v.title)+'</h2><div class="subtle">'+esc(v.category)+(v.demo?' · Ilustrativo':' · '+(v.views||0)+' visualizações')+'</div>'+(v.description?'<p>'+esc(v.description)+'</p>':'');
+ $('#cinemaMeta').innerHTML='<h2>'+esc(v.title)+'</h2><div class="subtle">'+esc(v.category)+(v.demo?' · Ilustrativo':' · '+(v.views||0)+' visualizações')+'</div>'+(v.description?'<p>'+esc(v.description)+'</p>':'')+videoTagChips(v);
  const actions=$('#cinemaActions');actions.innerHTML=cinemaAction('cinemaLike',v.demo?'Curtir':countLabel(v.likes,'curtida','curtidas'),'heart',!!v.liked,!!v.demo)+cinemaAction('cinemaComment',v.demo?'Comentar':countLabel(v.comments,'comentário','comentários'),'message',false,!!v.demo)+cinemaAction('cinemaSave',saved.includes(v.id)?'Salvo':'Salvar','bookmark',saved.includes(v.id))+cinemaAction('cinemaShare','Compartilhar','share',false,!!v.demo);
  $('#cinemaExtra').innerHTML=v.demo?'<div class="cinema-demo-note">Este exemplo é uma imagem ilustrativa, não um vídeo.<br><button class="link" id="cinemaPublish">Publicar seu primeiro vídeo</button></div>':((profile?.personalized?'<button class="cinema-dismiss" id="cinemaDismiss">Não tenho interesse</button>':'')+(v.owner!==me?.id?'<button class="cinema-dismiss" id="cinemaReport" style="margin-left:12px">Denunciar vídeo</button>':''));
  $('#cinemaComments').classList.toggle('hidden',!!v.demo);$('#cinemaComments').classList.remove('mobile-open');s.commentOpen=false;$('#cinemaCommentText').value='';$('#cinemaCommentsTitle').textContent='Comentários';$('#cinemaCommentList').innerHTML='<p class="notice">Carregando comentários…</p>';

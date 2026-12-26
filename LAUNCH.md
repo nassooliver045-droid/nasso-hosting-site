@@ -28,3 +28,8 @@
 ## Tendências da beta
 - A aba Em alta, acessível também em Explorar, classifica até 50 vídeos curtos entre os candidatos visíveis do feed (até 200), com pelo menos 3 visualizações registradas nos últimos 7 dias UTC, limitados ao início da coleta. Favorece visualizações dos dois dias mais recentes e comentários visíveis com contribuição limitada. Não usa total vitalício, curtidas sem data, dados individuais de reprodução ou conteúdo ilustrativo.
 - Categorias mostram a soma das visualizações dos vídeos elegíveis. O ranking não mede visitantes únicos, não garante alcance e pode ficar vazio até haver atividade suficiente. Moderação e bloqueios mantêm o escopo dos resultados.
+## Hashtags e descoberta
+- Até 12 hashtags distintas derivadas do título e da descrição de cada vídeo, normalizadas em Unicode NFC e sem distinção de maiúsculas/minúsculas. Acentos são preservados; limite de 40 caracteres por tag. Não há migração dos vídeos anteriores.
+- A busca por #tag leva a Explorar; Enter ou um chip da hashtag abre a página específica com URL /?tag=...; o usuário autenticado pode copiar o link. Tags também aparecem no modo de reprodução.
+- As páginas e listas usam os candidatos de vídeos visíveis do feed (até 200 na beta). As tags em alta somam as visualizações no período dos vídeos que qualificaram no ranking Em alta (até 50). Sem atividade suficiente, não há tendência inventada. As contagens de uma tag podem compartilhar vídeos com outras tags. Não representam visitantes únicos.
+- Moderação e bloqueios aplicados antes de montar o índice; não há índice público sem autenticação. Para escala maior, será necessário um índice persistente e busca paginada.
