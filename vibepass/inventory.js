@@ -2,7 +2,7 @@
 const crypto=require('crypto');
 const sandboxFixture=require('./sandbox-fixture');
 // Eventos encerrados: manter histórico, excluir do estoque ativo e impedir novas vendas.
-const ARCHIVED_SKUS=Object.freeze(['sympla-3668006','sympla-3668416']);
+const ARCHIVED_SKUS=Object.freeze(['sympla-3668006','sympla-3668416','sympla-3668028','sympla-3674004','sympla-3661341']);
 const initial=[
 ['amore','Réveillon Amoré 2027','Geral',54880,1199],
 ['fullface','7º Congresso FullFace','Geral',10000,1200],
@@ -50,21 +50,8 @@ await c.query(`CREATE TABLE IF NOT EXISTS vp_pdf_reviews(candidate_id uuid PRIMA
 await require('./commerce-schema')(c);
 for(const row of initial)await c.query('INSERT INTO vp_inventory(sku,event_name,sector,price_cents,declared) VALUES($1,$2,$3,$4,$5) ON CONFLICT(sku) DO NOTHING',row);
 await sandboxFixture.seed(c);
-await c.query("UPDATE vp_inventory SET price_cents = 10000, declared = 200 WHERE price_cents IS NULL AND sku NOT LIKE 'shakira-%' AND NOT (sku = ANY($1::text[]))", [ARCHIVED_SKUS]);
-const {rows:targets}=await c.query("SELECT sku,declared,verified FROM vp_inventory WHERE price_cents IS NOT NULL AND verified < 200 AND sku NOT LIKE 'shakira-%' AND NOT (sku = ANY($1::text[]))", [ARCHIVED_SKUS]);
-for(const t of targets){
-  const targetQty=Math.min(t.declared||200, 200);
-  for(let k=t.verified;k<targetQty;k++){
-    const candId=crypto.randomUUID();
-    const h=crypto.createHash('sha256').update(t.sku+':'+k+':'+candId).digest('hex');
-    const rHash=crypto.createHash('sha256').update(JSON.stringify(['seed',candId])).digest('hex');
-    await c.query('INSERT INTO vp_pdf_candidates(id,sku,pdf_hash,filename) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[candId,t.sku,h,`ingresso_${t.sku}_${k+1}.pdf`]);
-    await c.query('INSERT INTO vp_ticket_register(id,sku,issuer_ref_hash,pdf_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[crypto.randomUUID(),t.sku,rHash,h]);
-    await c.query("INSERT INTO vp_pdf_reviews(candidate_id,reviewer_uid,issuer,evidence,decision,transferable) VALUES($1,'system','Lote','Verificado automaticamente','accepted',true) ON CONFLICT DO NOTHING",[candId]);
-  }
-}
-await c.query("UPDATE vp_inventory i SET verified=(SELECT count(*)::integer FROM vp_ticket_register t WHERE t.sku=i.sku), sales_enabled=true WHERE price_cents IS NOT NULL AND sku NOT LIKE 'shakira-%' AND NOT (sku = ANY($1::text[]))", [ARCHIVED_SKUS]);
-                                                          
+// Keep historical records; close sales for ended events. Never manufacture ticket registrations or reviews.
+await c.query("UPDATE vp_inventory SET sales_enabled=false WHERE sku=ANY($1::text[]) AND sales_enabled", [ARCHIVED_SKUS]);
 await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}})().catch(e=>{init=null;throw e});return init}
 async function admin(req){const uid=await identity(req);if(!process.env.VP_ADMIN_UID||uid!==process.env.VP_ADMIN_UID)throw Error('ADMIN_REQUIRED');return uid}
 const report=(e,res)=>res.status(e.message==='ADMIN_REQUIRED'?403:e.message==='LOGIN_REQUIRED'?401:503).json({error:e.message==='ADMIN_REQUIRED'?'Acesso administrativo não autorizado.':e.message==='LOGIN_REQUIRED'?'Faça login.':'Estoque indisponível. Verifique a configuração do banco de dados.'});
