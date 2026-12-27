@@ -1,4 +1,6 @@
 const privacySections={
+ ads_campaigns:"SELECT id,title,summary,details,category,budget_cents,status,review_note,created_at,updated_at FROM ads_campaigns WHERE owner_id=? ORDER BY created_at,id",
+ ads_events:"SELECT campaign_id,day,event FROM ads_events WHERE user_id=? ORDER BY day,campaign_id,event",
  profile:'SELECT handle,display_name,bio,interests,personalized,dm_policy,created_at,status FROM profiles WHERE user_id=?',
  videos:'SELECT id,title,description,category,format,mime,bytes,created_at,views,moderation_status FROM videos WHERE owner=? ORDER BY created_at,id',
  comments:'SELECT id,video_id,body,created_at,moderation_status FROM comments WHERE user_id=? ORDER BY created_at,id',
