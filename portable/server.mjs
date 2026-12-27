@@ -28,7 +28,7 @@ const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BA
  return r.rows[0].count<=8;
 }});
 const monitor=createBetaMonitor({invited:new Set(allowEmails).size});
-const env={DB,BUCKET,VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
+const env={DB,BUCKET,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
  const r=await pool.query("SELECT COALESCE((SELECT SUM(bytes) FROM videos),0)+COALESCE((SELECT SUM(r.bytes) FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)),0) AS bytes");
  return {...monitor.snapshot(),invited:await invites.count(),storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
 }};

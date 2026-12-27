@@ -312,6 +312,32 @@ const adminLab=await (await labAdmin()).json();assert.equal(adminLab.items.lengt
 const labHtml=await (await call('/finance-lab',{},'u1')).text();new Function(labHtml.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1]);
 assert.equal((await (await call('/api/studio/creator-program',{},'u1')).json()).revenue_enabled,false);
 console.log('Finance laboratory tests passed: simulated PIX/card outcomes, exact cents and rounding, idempotency, ownership, administrative review, single withdrawal, no money, privacy export.');
+// Mercado Pago sandbox: only mocks, no live credentials, real network or payments.
+const fakeId='ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9',fakeRef=crypto.randomUUID(),fakeSeller='1234567890';
+const settings={enabled:'1',token:'mock-test-token-never-sent',seller_id:fakeSeller,buyer_email:'test_buyer@testuser.com'};
+let testSeller=true,providerCreates=0,providerState='created',badOrder=false;
+const mockProvider=async(url,opts)=>{
+ assert.equal(opts.headers.authorization,'Bearer '+settings.token);
+ if(url.endsWith('/users/me'))return Response.json({id:fakeSeller,email:testSeller?'test_seller@testuser.com':'real@example.com',country_id:'BR'});
+ if(opts.method==='POST'){providerCreates++;const data=JSON.parse(opts.body);assert.equal(opts.headers['X-Idempotency-Key'],fakeRef);assert.equal(data.external_reference,'vertice-test-'+fakeRef);assert.equal(data.total_amount,'1.01');assert.equal(data.payer.email,settings.buyer_email);assert.equal(data.items[0].unit_price,'1.01');}
+ return Response.json({id:badOrder?'ORDLIVE1234567890':fakeId,external_reference:'vertice-test-'+fakeRef,user_id:fakeSeller,country_code:'BRA',currency:'BRL',total_amount:'1.01',total_paid_amount:providerState==='processed'?'1.01':'0.00',status:providerState,status_detail:providerState==='processed'?'accredited':'created',checkout_url:'https://www.mercadopago.com.br/checkout/v1/redirect?order_id='+fakeId});
+};
+const mp=(path='',opts={},user='admin',config=settings)=>worker.fetch(new Request('https://test.invalid/api/admin/mp-sandbox'+path,{...opts,headers:{...opts.headers,'oai-authenticated-user-id':user,'oai-authenticated-user-email':user==='admin'?'owner@example.test':'other@example.test'}}),{DB,BUCKET,VERTICE_ADMIN_EMAIL:'owner@example.test',MP_SANDBOX:config,MP_SANDBOX_FETCH:mockProvider});
+const mpPayload={id:fakeRef,amount_cents:101,ack:true};
+assert.equal((await mp('',{},'u2')).status,403);
+assert.equal((await mp('',json(mpPayload,'POST'),'admin',null)).status,503);
+assert.equal((await mp('',json({...mpPayload,amount_cents:1001},'POST'))).status,400);
+testSeller=false;assert.equal((await mp('',json(mpPayload,'POST'))).status,409);assert.equal(providerCreates,0);
+testSeller=true;badOrder=true;assert.equal((await mp('',json(mpPayload,'POST'))).status,502);assert.equal((await (await mp()).json()).items[0].checkout_url,null);
+badOrder=false;assert.equal((await mp('',json(mpPayload,'POST'))).status,201);assert.equal(providerCreates,2);
+const mpData=await (await mp()).json();assert.equal(mpData.real_billing,false);assert.equal(mpData.items.length,1);assert.equal(mpData.items[0].provider_status,'created');assert.ok(mpData.items[0].checkout_url.includes(fakeId));assert.ok(!JSON.stringify(mpData).includes(settings.token));
+assert.equal((await mp('',json(mpPayload,'POST'))).status,200);assert.equal(providerCreates,2);
+providerState='processed';assert.equal((await mp('/'+fakeRef+'/refresh',json({},'POST'))).status,200);
+const mpPaid=await (await mp()).json();assert.equal(mpPaid.items[0].provider_status,'processed_test');assert.equal(mpPaid.items[0].paid_test_cents,101);assert.equal(mpPaid.items[0].checkout_url,null);
+assert.equal((await (await call('/api/studio/creator-program',{},'u1')).json()).revenue_enabled,false);
+assert.equal((await (await call('/api/account/export?section=mp_sandbox',{},'admin')).json()).items.length,1);
+const mpHTML=await (await call('/admin/mp-sandbox',{},'admin')).text();new Function(mpHTML.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1]);assert.equal((await call('/admin/mp-sandbox',{},'u2')).status,403);
+console.log('Mercado Pago sandbox mock tests passed: fail closed, verified test seller, test order ID, amount BRL and reference, idempotency, server-side status, no real credit.');
 const loadStart=performance.now();
 const loadResponses=await Promise.all(Array.from({length:100},(_,i)=>call(i%2?'/api/videos':'/api/studio/analytics?days=7',{},'u1')));
 assert.ok(loadResponses.every(r=>r.status===200));console.log('Local in-memory read burst: 100 requests, all HTTP 200, '+Math.round(performance.now()-loadStart)+' ms; not production capacity.');

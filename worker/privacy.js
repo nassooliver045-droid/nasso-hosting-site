@@ -1,4 +1,5 @@
 const privacySections={
+ mp_sandbox:"SELECT id,amount_cents,provider_id,provider_status,paid_test_cents,created_at,checked_at FROM mp_sandbox_orders WHERE owner_id=? ORDER BY created_at,id",
  finance_lab:"SELECT id,method,input_cents,payment_result,creator_cents,platform_cents,withdrawal_status,created_at,requested_at,reviewed_at,review_note FROM finance_lab_scenarios WHERE user_id=? ORDER BY created_at,id",
  ads_campaigns:"SELECT id,title,summary,details,category,budget_cents,status,review_note,created_at,updated_at FROM ads_campaigns WHERE owner_id=? ORDER BY created_at,id",
  ads_events:"SELECT campaign_id,day,event FROM ads_events WHERE user_id=? ORDER BY day,campaign_id,event",
