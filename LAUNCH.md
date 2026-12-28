@@ -104,3 +104,9 @@
 - Um rascunho de texto por conta (título, descrição, categoria), explicitamente salvo; não armazena arquivo de vídeo nem agenda, requer selecionar arquivo para publicar. Exportação de dados inclui os novos registros.
 - Controle de velocidade 0,75×/1×/1,25×/1,5×/2× e repetição; repetição e avanço automático se excluem mutuamente. Preferência local. Corrigida a seleção do campo de comentário no player (input em vez de textarea).
 - Migração aditiva 0021. Hospedagem e monetização inalteradas; sem IA de transcrição, vídeos longos ou pagamentos reais.
+
+## V9 — descoberta e retenção
+- Seleção limitada de fontes: recentes, baixo alcance (prioridade a até 100 seguidores ativos), atividade recente e seguidos (personalização ativa). Seguindo é uma página independente, até 200 vídeos.
+- Busca literal sem distinção de acentos portugueses, filtros e ordenação; aproximação de um erro em palavra única quando não há correspondência, em até 120 vídeos recentes. Resultados limitados, não exaustivos.
+- Subindo: média recente de até dois dias UTC comparada aos dias anteriores, com pelo menos três visualizações recentes. Não são visitantes únicos.
+- Retenção por marcos: maior progresso registrado, personalização ativa, exclui autor, mínimo de 10 contas distintas por agregado. Sem promessa de alcance ou pagamentos reais; mantém beta gratuita e apenas vídeos curtos.

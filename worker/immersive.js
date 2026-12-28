@@ -16,7 +16,7 @@ function clock(s){if(!Number.isFinite(s)||s<0)return '0:00';return Math.floor(s/
 function playedSeconds(player){let seconds=0;for(let k=0;k<player.played.length;k++)seconds+=player.played.end(k)-player.played.start(k);return seconds;}
 function cinemaPool(id){
  let pool;
- if(page==='following')pool=videos.filter(v=>v.followed);
+ if(page==='following')pool=followingVideos.slice();
  else if(page==='saved')pool=savedVideos.slice();
  else if(page==='hashtag')pool=videos.filter(v=>v.hashtags?.includes(activeTag));
  else if(page==='explore'&&query)pool=searchResults.videos.slice();
@@ -24,7 +24,7 @@ function cinemaPool(id){
  else pool=page==='home'?feedVideos():videos;
  if(!pool.length&&!videos.length&&!FEATURES.shortsOnly)pool=samples;
  pool=(page==='explore'&&query?pool:filter(pool)).filter(v=>v.format==='short');
- if(!pool.some(v=>v.id===id)){const selected=[...videos,...savedVideos,...searchResults.videos,...samples].find(v=>v.id===id);if(selected)pool=[selected,...pool];}
+ if(!pool.some(v=>v.id===id)){const selected=[...videos,...followingVideos,...savedVideos,...searchResults.videos,...samples].find(v=>v.id===id);if(selected)pool=[selected,...pool];}
  return [...new Map(pool.map(v=>[v.id,v])).values()];
 }
 function cinemaStop(){

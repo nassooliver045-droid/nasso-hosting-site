@@ -17,14 +17,14 @@ async function trendingFor(env,videos,now=Date.now()){
  const since=Math.max(today-6*day,Date.parse(FEATURES.analyticsFrom)),end=format(today);
  const start=format(since),recent=format(Math.max(today-day,since));
  const ids=videos.filter(v=>v.format==='short').map(v=>v.id);
- const base={start,end,minimumViews:TREND_MIN_VIEWS,items:[],categories:[]};
+ const base={start,end,minimumViews:TREND_MIN_VIEWS,items:[],categories:[],rising:[],recentDays:Math.floor((today-Math.max(today-day,since))/day)+1,previousDays:Math.max(0,Math.floor((Math.max(today-day,since)-since)/day))};
  if(!ids.length||since>today)return base;
  const marks=ids.map(()=>'?').join(',');
  const [views,comments]=await Promise.all([
   env.DB.prepare('SELECT video_id,SUM(views) AS views7,SUM(CASE WHEN day>=? THEN views ELSE 0 END) AS views2 FROM video_daily_views WHERE day BETWEEN ? AND ? AND video_id IN ('+marks+') GROUP BY video_id').bind(recent,start,end,...ids).all(),
-  env.DB.prepare("SELECT c.video_id,COUNT(*) AS comments FROM comments c LEFT JOIN profiles p ON p.user_id=c.user_id WHERE c.created_at>=? AND c.created_at<=? AND c.moderation_status='visible' AND p.status='active' AND c.video_id IN ("+marks+') GROUP BY c.video_id').bind(since,now,...ids).all()
+  env.DB.prepare("SELECT c.video_id,COUNT(DISTINCT c.user_id) AS comments FROM comments c JOIN videos v ON v.id=c.video_id LEFT JOIN profiles p ON p.user_id=c.user_id WHERE c.user_id<>v.owner AND c.created_at>=? AND c.created_at<=? AND c.moderation_status='visible' AND p.status='active' AND c.video_id IN ("+marks+') GROUP BY c.video_id').bind(since,now,...ids).all()
  ]);
  const commentMap=new Map(comments.results.map(c=>[c.video_id,c.comments]));
- const ranked=rankTrending(videos,views.results.map(v=>({...v,comments:commentMap.get(v.video_id)||0})));
- return {...base,...ranked};
+ const activity=views.results.map(v=>({...v,comments:commentMap.get(v.video_id)||0}));const ranked=rankTrending(videos,activity);
+ return {...base,...ranked,rising:v9Rising(videos,activity,base.previousDays,base.recentDays)};
 }

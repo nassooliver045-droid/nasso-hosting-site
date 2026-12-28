@@ -72,12 +72,11 @@ if(p==='/api/search'&&method==='GET'){
  if(!user)return j({error:'Entre na sua conta.'},401);
  const q=safe(u.searchParams.get('q')).slice(0,80);if(q.length<2)return j({videos:[],creators:[],hashtags:[]});
  if(!await rateAllow(env,user.id,'search',40,60))return rateDenied();
- const [candidates,profiles]=await Promise.all([getVideos(env,user,null,false,null,600),env.DB.prepare("SELECT p.handle,p.display_name,p.bio,p.avatar_version,(SELECT COUNT(*) FROM follows f JOIN profiles fp ON fp.user_id=f.user_id WHERE f.creator_id=p.user_id AND fp.status='active') AS followers FROM profiles p WHERE p.status='active' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=?)) ORDER BY p.created_at DESC LIMIT 300").bind(user.id,user.id).all()]);
- const tags=hashtagIndex(candidates,{items:[]});
- const videos=q.startsWith('#')?searchRank(candidates,q,v=>(v.hashtags||[]).map(t=>[t,8])):searchRank(candidates,q,v=>[[v.title,9],[v.author,5],[v.handle,7],[v.description,2],[v.category,4],...(v.hashtags||[]).map(t=>[t,6])]);
- const creators=q.startsWith('#')?[]:searchRank(profiles.results,q,p=>[[p.handle,10],[p.display_name,8],[p.bio,2]]);
- return j({videos:videos.slice(0,60),creators:creators.slice(0,30),hashtags:searchRank(tags,q,t=>[[t.tag,10]]).slice(0,24)});
+ const category=u.searchParams.get('category')||'Todos',sort=u.searchParams.get('sort')||'relevance';
+ if(!['Todos',...cats].includes(category)||!['relevance','recent','views'].includes(sort))return j({error:'Filtros de busca inválidos.'},400);
+ return j(await v9Search(env,user,q,category,sort));
 }
+if(p==='/api/v9/following'&&method==='GET')return await v9Following(env,user);
 if(p==='/api/saved'&&method==='GET'){
  if(!user)return j({error:'Entre na sua conta.'},401);
  return j({videos:await getVideos(env,user,null,false,user.id)});
@@ -97,7 +96,7 @@ if(savedMatch&&method==='PUT'){
  return j({saved:true});
 }
 if(p==='/api/me'&&method==='GET'){const profile=await profileOf(env,user?.id);return j({user,profile:clientProfile(profile),admin:isAdmin(req,env,user)});}
-if(p==='/api/videos'&&method==='GET'){const rows=await getVideos(env,user),profile=await profileOf(env,user?.id);const [[history,likes],trending,myVideos,quality]=await Promise.all([recommendationInputs(env,user,profile),trendingFor(env,rows),user?getVideos(env,user,user.id,true):[],recommendationQuality(env,rows)]);const now=Date.now(),ranked=rankVideos(rows,profile,history,likes,now,quality);return j({videos:rows,recommended:ranked.map(v=>v.id),discovery:discoverLowReach(ranked,user?.id,now).map(v=>v.id),trending,hashtags:hashtagIndex(rows,trending),my_videos:myVideos});}
+if(p==='/api/videos'&&method==='GET'){const profile=await profileOf(env,user?.id),rows=await v9FeedRows(env,user,profile);const [[history,likes],trending,myVideos,quality]=await Promise.all([recommendationInputs(env,user,profile),trendingFor(env,rows),user?getVideos(env,user,user.id,true):[],recommendationQuality(env,rows)]);const now=Date.now(),ranked=rankVideos(rows,profile,history,likes,now,quality);return j({videos:rows,recommended:ranked.map(v=>v.id),discovery:discoverLowReach(ranked,user?.id,now).map(v=>v.id),trending,hashtags:hashtagIndex(rows,trending),my_videos:myVideos});}
 if(p==='/api/profile'&&method==='PUT'){
  if(!user)return j({error:'Entre na sua conta.'},401);
  if((await profileOf(env,user.id))?.status==='suspended')return j({error:'Sua conta está suspensa.'},403);
@@ -156,7 +155,8 @@ const [,id,action]=match;const video=await getReviewVideo(env,id);if(video&&awai
 if(method==='POST'&&['watch','dismiss','view','playback','like','follow','comments'].includes(action)&&(await profileOf(env,user.id))?.status!=='active')return j({error:'Crie seu perfil para interagir.'},403);
 if((action==='watch'||action==='dismiss')&&method==='POST'){
  const profile=await profileOf(env,user.id);if(!profile?.personalized)return j({ok:true,recorded:false});
- const data=action==='watch'?await req.json():{};const duration=Number(data.duration),seconds=Number(data.seconds);
+ const data=action==='watch'?await req.json():{};let duration=Number(data.duration);const seconds=Number(data.seconds);
+ const trustedDuration=Number(video.duration_seconds);if(action==='watch'&&Number.isFinite(trustedDuration)&&trustedDuration>0){if(!Number.isFinite(duration)||Math.abs(duration-trustedDuration)>Math.max(2,trustedDuration*.05))return j({error:'Duração não confere com o vídeo.'},400);duration=trustedDuration;}
  if(action==='watch'&&(!Number.isFinite(seconds)||!Number.isFinite(duration)||duration<=0||duration>FEATURES.maxShortSeconds+1||seconds<0))return j({error:'Dados de reprodução inválidos.'},400);
  const completion=action==='watch'?Math.min(1,seconds/duration):0;
  if(action==='watch'&&seconds<.75&&completion<.8)return j({ok:true,recorded:false});

@@ -1,3 +1,7 @@
+function v9Rotation(id,now=Date.now()){
+ let h=2166136261;for(const c of String(id)+'|'+Math.floor(now/(6*3600000))){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return (h>>>0)/4294967296;
+}
+function v9IsSmall(v){return v.creator_followers!==null&&v.creator_followers!==undefined&&Number.isFinite(Number(v.creator_followers))&&Number(v.creator_followers)>=0&&Number(v.creator_followers)<=100;}
 // Small, explainable ranking model: freshness and smoothed public engagement,
 // optional personal affinities, recent viewing behavior and creator diversity.
 function rankVideos(videos, profile, history, likedTopics, now=Date.now(), retention=[]){
@@ -31,15 +35,17 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now(), reten
   // Retention is a small, smoothed signal from consenting non-owner viewers.
   const r=qualityHistory.get(v.id);
   const retentionSignal=r?12*((clamp(num(r.avg_completion),0,1)*num(r.viewers)+3)/(num(r.viewers)+6)-.5):0;
+  const lowReach=days<=14&&views<=100&&Number(v.created_at)<=now;
   const launchBonus=days<=7?8*Math.exp(-days/7)/(1+views/15):0;
-  let score=24*Math.exp(-days/9)+quality*18+Math.min(5,Math.log1p(views)*1.1)+retentionSignal+launchBonus;
+  const smallBoost=lowReach&&v9IsSmall(v)?3*Math.exp(-days/14)/(1+views/60):0;
+  let score=24*Math.exp(-days/9)+quality*18+Math.min(5,Math.log1p(views)*1.1)+retentionSignal+launchBonus+smallBoost;
   if(use&&v.owner===profile.user_id)score-=22;
   if(use){
    const h=seen.get(v.id);
    score+=(topics.get(v.category)||0)+(creators.get(v.owner)||0)+(v.followed?12:0);
    if(h)score-=Math.exp(-age(h.updated_at)/9)*(12+16*clamp(num(h.completion),0,1));
   }
-  return {v,score,discovery:(!use||!v.followed)&&!seen.has(v.id)&&(!use||v.owner!==profile.user_id),fresh:days<=7,lowReach:days<=14&&views<=100};
+  return {v,score,discovery:(!use||!v.followed)&&!seen.has(v.id)&&(!use||v.owner!==profile.user_id),fresh:days<=7,lowReach,small:v9IsSmall(v)};
  });
  const result=[];
  const counts=new Map();
@@ -49,16 +55,18 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now(), reten
   const discoverySlot=result.length%4===3;
   const unfamiliar=x=>x.discovery&&!counts.has(x.v.owner);
   const lowReachAvailable=discoverySlot&&pending.some(x=>unfamiliar(x)&&x.lowReach);
+  const smallAvailable=lowReachAvailable&&pending.some(x=>unfamiliar(x)&&x.lowReach&&x.small);
   const alternatives=discoverySlot&&pending.some(unfamiliar);
   const last=result.slice(-2);
-  const avoidRepeat=last.length===2&&last[0].owner===last[1].owner&&pending.some(x=>x.v.owner!==last[0].owner&&(!alternatives||unfamiliar(x))&&(!lowReachAvailable||x.lowReach));
+  const avoidRepeat=last.length===2&&last[0].owner===last[1].owner&&pending.some(x=>x.v.owner!==last[0].owner&&(!alternatives||unfamiliar(x))&&(!lowReachAvailable||x.lowReach)&&(!smallAvailable||x.small));
   let best=-1,bestScore=-Infinity;
   for(let i=0;i<pending.length;i++){
    const {v,score,fresh,lowReach}=pending[i];
    if(alternatives&&!unfamiliar(pending[i]))continue;
    if(lowReachAvailable&&!lowReach)continue;
+   if(smallAvailable&&!pending[i].small)continue;
    if(avoidRepeat&&v.owner===last[0].owner)continue;
-   const adjusted=score-(counts.get(v.owner)||0)*4-last.reduce((n,x)=>n+(x.owner===v.owner?15:0)+(x.category===v.category?7:0),0)+(alternatives&&fresh?6:0);
+   const adjusted=score-(counts.get(v.owner)||0)*4-last.reduce((n,x)=>n+(x.owner===v.owner?15:0)+(x.category===v.category?7:0),0)+(alternatives&&fresh?6:0)+(smallAvailable?v9Rotation(v.id,now)*3:0);
    if(adjusted>bestScore){bestScore=adjusted;best=i;}
   }
   const v=pending.splice(best,1)[0].v;result.push(v);counts.set(v.owner,(counts.get(v.owner)||0)+1);
@@ -73,8 +81,8 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now(), reten
 function discoverLowReach(ranked,viewerId,now=Date.now(),limit=30){
  const day=86400000,owners=new Set();
  const candidates=ranked.filter(v=>v.owner&&v.owner!==viewerId&&v.format==='short'&&Number.isFinite(Number(v.created_at))&&Number(v.created_at)<=now&&now-Number(v.created_at)<=14*day&&Number.isFinite(Number(v.views))&&Number(v.views)>=0&&Number(v.views)<=100);
- const score=v=>Number(v.views)+10*(now-Number(v.created_at))/day;
- const sorted=candidates.map((v,i)=>({v,i})).sort((a,b)=>score(a.v)-score(b.v)||a.i-b.i);
+ const score=v=>Number(v.views)+10*(now-Number(v.created_at))/day+(v9IsSmall(v)?v9Rotation(v.id,now)*8:0);
+ const sorted=candidates.map((v,i)=>({v,i})).sort((a,b)=>Number(v9IsSmall(b.v))-Number(v9IsSmall(a.v))||score(a.v)-score(b.v)||a.i-b.i);
  const result=[];
  for(const {v} of sorted){if(owners.has(v.owner))continue;owners.add(v.owner);result.push(v);if(result.length>=limit)break;}
  return result;
