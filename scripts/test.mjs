@@ -4,7 +4,7 @@ const DB={prepare(sql){let vals=[];const st=db.prepare(sql);return {bind(...args
 const objs=new Map();const BUCKET={async put(k,buf,o){objs.set(k,{buf,type:o.httpMetadata.contentType})},async head(k){const x=objs.get(k);return x?{size:x.buf.byteLength,writeHttpMetadata(h){h.set('content-type',x.type)}}:null},async get(k,{range}){const x=objs.get(k);return {body:x.buf.slice(range.offset,range.offset+range.length)}},async delete(k){objs.delete(k)}};
 const worker=(await import('data:text/javascript;base64,'+fs.readFileSync('dist/server/index.js').toString('base64'))).default;
 const call=(path,opts={},user='u1')=>worker.fetch(new Request('https://test.invalid'+path,{...opts,headers:{...(user?{'oai-authenticated-user-id':user,'oai-authenticated-user-full-name':'Teste',...(user==='admin'?{'oai-authenticated-user-email':'owner@example.test'}:{})}:{}),...opts.headers}}),{DB,BUCKET,VERTICE_ADMIN_EMAIL:'owner@example.test'});
-assert.equal((await call('/')).status,200);
+const home=await call('/');assert.equal(home.status,200);assert.ok((await home.text()).length<200000);assert.equal((await call('/illustrations.jpg')).headers.get('content-type'),'image/jpeg');
 assert.equal((await (await call('/api/videos')).json()).videos.length,0);
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'vertice-test-'));
 function sample(name,seconds,codec){const file=path.join(tmp,name);execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=black:s=64x96:r=1','-t',String(seconds),'-an','-c:v',codec,file]);return fs.readFileSync(file);}
@@ -20,13 +20,22 @@ assert.equal(webmRes.status,201);const editedId=(await webmRes.json()).id;
 assert.equal((await (await call('/api/videos')).json()).videos.find(x=>x.id===editedId).cover_seconds,1.25);
 assert.equal((await call('/api/videos/'+editedId+'/media',{headers:{range:'bytes=0-9'}})).status,206);
 await call('/api/videos/'+editedId,{method:'DELETE'});
+const cleanupUpload=await upload(bytes);const cleanupId=(await cleanupUpload.json()).id;
+const storageDelete=BUCKET.delete;BUCKET.delete=async()=>{throw Error('Simulated storage outage')};
+const removed=await (await call('/api/videos/'+cleanupId,{method:'DELETE'})).json();assert.equal(removed.cleanup_pending,true);
+assert.ok(db.prepare('SELECT 1 FROM upload_reservations WHERE object_key=?').get('videos/'+cleanupId));
+assert.ok(!db.prepare('SELECT 1 FROM videos WHERE id=?').get(cleanupId));BUCKET.delete=storageDelete;
 console.log('Editor upload test passed: WebM duration, saved cover timestamp and range playback.');
 const up=await upload(bytes);fs.rmSync(tmp,{recursive:true,force:true});
 assert.equal(up.status,201);const {id}=await up.json();assert.ok(id);const p='/api/videos/'+id;
 const media=await call(p+'/media',{headers:{range:'bytes=1-3'}});assert.equal(media.status,206);assert.deepEqual([...new Uint8Array(await media.arrayBuffer())],[...bytes.subarray(1,4)]);
 assert.equal((await call(p+'/like',{method:'POST'},'u2')).status,200);assert.equal((await call(p+'/follow',{method:'POST'},'u2')).status,200);
 assert.equal((await call(p+'/comments',{method:'POST',body:JSON.stringify({body:'Bom vídeo'})},'u2')).status,200);
-assert.equal((await call(p+'/view',{method:'POST'})).status,200);
+assert.equal((await call(p+'/view',{method:'POST'},'no-profile')).status,403);
+assert.equal((await call(p+'/like',{method:'POST'},'no-profile')).status,403);
+assert.equal((await (await call(p+'/view',{method:'POST'})).json()).recorded,false);
+assert.equal((await (await call(p+'/view',{method:'POST'},'u2')).json()).recorded,true);
+assert.equal((await (await call(p+'/view',{method:'POST'},'u2')).json()).recorded,false);
 const row=(await (await call('/api/videos',{},'u2')).json()).videos[0];assert.equal(row.likes,1);assert.equal(row.comments,1);assert.equal(row.views,1);assert.equal(row.followed,1);
 const g=await upload(bytes,'short','video/mp4','Games','u3');assert.equal(g.status,201);const gameId=(await g.json()).id;
 const rec=(await (await call('/api/videos',{},'u2')).json());assert.ok(rec.recommended.includes(gameId));assert.equal(rec.videos.find(v=>v.id===gameId).author,'Criador u3');
@@ -181,7 +190,7 @@ console.log('Privacy tests passed: scoped export, private messages, deletion req
 // Trending uses actual daily counters, not lifetime totals or illustrative tiles.
 const beforeTrend=(await (await call('/api/videos',{},'u2')).json()).trending;
 assert.equal(beforeTrend.items.some(v=>v.id===modId),false);
-for(const viewer of ['trend-viewer-1','trend-viewer-2','trend-viewer-3'])assert.equal((await call(modPath+'/view',{method:'POST'},viewer)).status,200);
+for(const viewer of ['trend-viewer-1','trend-viewer-2','trend-viewer-3']){await register(viewer,viewer.replaceAll('-','_'));assert.equal((await call(modPath+'/view',{method:'POST'},viewer)).status,200);}
 const high=(await (await call('/api/videos',{},'u2')).json()).trending;
 assert.equal(high.items[0].id,modId);assert.equal(high.items[0].views7,4);
 assert.ok(high.categories.some(c=>c.views===4));

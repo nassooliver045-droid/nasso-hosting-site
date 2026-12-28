@@ -22,7 +22,7 @@ async function trendingFor(env,videos,now=Date.now()){
  const marks=ids.map(()=>'?').join(',');
  const [views,comments]=await Promise.all([
   env.DB.prepare('SELECT video_id,SUM(views) AS views7,SUM(CASE WHEN day>=? THEN views ELSE 0 END) AS views2 FROM video_daily_views WHERE day BETWEEN ? AND ? AND video_id IN ('+marks+') GROUP BY video_id').bind(recent,start,end,...ids).all(),
-  env.DB.prepare("SELECT c.video_id,COUNT(*) AS comments FROM comments c LEFT JOIN profiles p ON p.user_id=c.user_id WHERE c.created_at>=? AND c.created_at<=? AND c.moderation_status='visible' AND COALESCE(p.status,'active')='active' AND c.video_id IN ("+marks+') GROUP BY c.video_id').bind(since,now,...ids).all()
+  env.DB.prepare("SELECT c.video_id,COUNT(*) AS comments FROM comments c LEFT JOIN profiles p ON p.user_id=c.user_id WHERE c.created_at>=? AND c.created_at<=? AND c.moderation_status='visible' AND p.status='active' AND c.video_id IN ("+marks+') GROUP BY c.video_id').bind(since,now,...ids).all()
  ]);
  const commentMap=new Map(comments.results.map(c=>[c.video_id,c.comments]));
  const ranked=rankTrending(videos,views.results.map(v=>({...v,comments:commentMap.get(v.video_id)||0})));

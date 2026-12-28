@@ -88,8 +88,8 @@ function pageResponse(html){
  return new Response(html.replace('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'nonce-"+nonce+"'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'"}});
 }
 async function viewOnce(env,userId,id){
- const window=Math.floor(Date.now()/600000)*600000;
+ const window=Math.floor(Date.now()/86400000)*86400000;
  const insert=await env.DB.prepare('INSERT OR IGNORE INTO video_view_windows(viewer_id,video_id,window_start) VALUES(?,?,?)').bind(userId,id,window).run();
  const changed=Number(insert.meta?.changes??insert.changes??0);
- if(changed>0){await env.DB.prepare('UPDATE videos SET views=views+1 WHERE id=?').bind(id).run();await env.DB.prepare('DELETE FROM video_view_windows WHERE viewer_id=? AND window_start<?').bind(userId,Date.now()-2*86400000).run();}
+ if(changed>0){await env.DB.prepare('UPDATE videos SET views=views+1 WHERE id=?').bind(id).run();await env.DB.prepare('DELETE FROM video_view_windows WHERE viewer_id=? AND window_start<?').bind(userId,Date.now()-2*86400000).run();}return changed>0;
 }
