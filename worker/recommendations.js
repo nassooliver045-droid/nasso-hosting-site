@@ -39,23 +39,43 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now(), reten
    score+=(topics.get(v.category)||0)+(creators.get(v.owner)||0)+(v.followed?12:0);
    if(h)score-=Math.exp(-age(h.updated_at)/9)*(12+16*clamp(num(h.completion),0,1));
   }
-  return {v,score,discovery:(!use||!v.followed)&&!seen.has(v.id)&&(!use||v.owner!==profile.user_id),fresh:days<=7};
+  return {v,score,discovery:(!use||!v.followed)&&!seen.has(v.id)&&(!use||v.owner!==profile.user_id),fresh:days<=7,lowReach:days<=14&&views<=100};
  });
  const result=[];
  const counts=new Map();
- // Every fifth slot is an opportunity for a new, unfamiliar creator.
- // Remain within the already filtered, publishable candidate set.
+ // Reserve one in four early slots for an unfamiliar low-reach video when
+ // eligible alternatives exist, then keep ordinary ranking/diversity.
  while(pending.length){
-  const discoverySlot=result.length%5===3;
-  const alternatives=discoverySlot&&pending.some(x=>x.discovery&&!counts.has(x.v.owner));
-  const last=result.slice(-2);let best=-1,bestScore=-Infinity;
+  const discoverySlot=result.length%4===3;
+  const unfamiliar=x=>x.discovery&&!counts.has(x.v.owner);
+  const lowReachAvailable=discoverySlot&&pending.some(x=>unfamiliar(x)&&x.lowReach);
+  const alternatives=discoverySlot&&pending.some(unfamiliar);
+  const last=result.slice(-2);
+  const avoidRepeat=last.length===2&&last[0].owner===last[1].owner&&pending.some(x=>x.v.owner!==last[0].owner&&(!alternatives||unfamiliar(x))&&(!lowReachAvailable||x.lowReach));
+  let best=-1,bestScore=-Infinity;
   for(let i=0;i<pending.length;i++){
-   const {v,score,discovery,fresh}=pending[i];
-   if(alternatives&&(!discovery||counts.has(v.owner)))continue;
-   const adjusted=score-(counts.get(v.owner)||0)*3-last.reduce((n,x)=>n+(x.owner===v.owner?15:0)+(x.category===v.category?7:0),0)+(alternatives&&fresh?6:0);
+   const {v,score,fresh,lowReach}=pending[i];
+   if(alternatives&&!unfamiliar(pending[i]))continue;
+   if(lowReachAvailable&&!lowReach)continue;
+   if(avoidRepeat&&v.owner===last[0].owner)continue;
+   const adjusted=score-(counts.get(v.owner)||0)*4-last.reduce((n,x)=>n+(x.owner===v.owner?15:0)+(x.category===v.category?7:0),0)+(alternatives&&fresh?6:0);
    if(adjusted>bestScore){bestScore=adjusted;best=i;}
   }
   const v=pending.splice(best,1)[0].v;result.push(v);counts.set(v.owner,(counts.get(v.owner)||0)+1);
  }
+ return result;
+}
+
+
+// Discovery is a separate, transparent shelf: one recently published,
+// low-view video per creator, selected only from already visible candidates.
+// Counts are recorded video views, not unique people or creator follower totals.
+function discoverLowReach(ranked,viewerId,now=Date.now(),limit=30){
+ const day=86400000,owners=new Set();
+ const candidates=ranked.filter(v=>v.owner&&v.owner!==viewerId&&v.format==='short'&&Number.isFinite(Number(v.created_at))&&Number(v.created_at)<=now&&now-Number(v.created_at)<=14*day&&Number.isFinite(Number(v.views))&&Number(v.views)>=0&&Number(v.views)<=100);
+ const score=v=>Number(v.views)+10*(now-Number(v.created_at))/day;
+ const sorted=candidates.map((v,i)=>({v,i})).sort((a,b)=>score(a.v)-score(b.v)||a.i-b.i);
+ const result=[];
+ for(const {v} of sorted){if(owners.has(v.owner))continue;owners.add(v.owner);result.push(v);if(result.length>=limit)break;}
  return result;
 }

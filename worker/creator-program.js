@@ -1,6 +1,12 @@
 // Pre-enrollment only. No ledger, revenue recognition, payment rails or cash balances.
 const CP_REQUIREMENTS={videos:5,followers:25,views28:250};
 const CP_MODE={mode:'pre_enrollment',payouts_enabled:false,revenue_enabled:false,currency:'BRL',proposed_creator_share:70,proposed_platform_share:30};
+function programReadiness(eligibility,enrollment){
+ const keys=Object.keys(CP_REQUIREMENTS),remaining=Object.fromEntries(keys.map(k=>[k,Math.max(0,CP_REQUIREMENTS[k]-Number(eligibility.counts[k]||0))]));
+ const met=keys.filter(k=>remaining[k]===0).length,status=enrollment?.status||'not_enrolled';
+ const stage=!eligibility.active?'profile':met<keys.length?'criteria':status==='approved_pilot'?'pilot_approved':status==='pending'?'review_pending':status==='declined'?'review_declined':'apply';
+ return {remaining,criteria_met:met,criteria_total:keys.length,stage,review_status:status,payouts_enabled:false,revenue_enabled:false};
+}
 async function creatorProgramEligibility(env,id){
  const since=new Date(Math.floor(Date.now()/86400000)*86400000-27*86400000).toISOString().slice(0,10);
  const [p,v,f,w]=await Promise.all([
@@ -23,7 +29,7 @@ async function creatorProgramApi(req,env,user){
  if(!user)return j({error:'Entre na sua conta.'},401);
  if(req.method==='GET'){
   const [eligibility,enrollment]=await Promise.all([creatorProgramEligibility(env,user.id),env.DB.prepare('SELECT status,created_at,updated_at,review_note,reviewed_at FROM creator_program_enrollments WHERE user_id=?').bind(user.id).first()]);
-  return j({...CP_MODE,eligibility,enrollment:enrollment||null});
+  return j({...CP_MODE,eligibility,enrollment:enrollment||null,readiness:programReadiness(eligibility,enrollment)});
  }
  if(req.method==='POST'){
   const profile=await profileOf(env,user.id);
@@ -45,9 +51,9 @@ async function creatorProgramApi(req,env,user){
 async function creatorProgramAdmin(req,env,user,u){
  if(!isAdmin(req,env,user))return j({error:'Acesso restrito ao administrador.'},403);
  if(u.pathname==='/api/admin/creator-program'&&req.method==='GET'){
-  const rows=await env.DB.prepare("SELECT e.user_id,e.status,e.created_at,e.updated_at,e.review_note,e.reviewed_at,p.handle,p.display_name FROM creator_program_enrollments e LEFT JOIN profiles p ON p.user_id=e.user_id ORDER BY CASE WHEN e.status='pending' THEN 0 ELSE 1 END,e.updated_at DESC LIMIT 50").all();
+  const [rows,counts]=await Promise.all([env.DB.prepare("SELECT e.user_id,e.status,e.created_at,e.updated_at,e.review_note,e.reviewed_at,p.handle,p.display_name FROM creator_program_enrollments e LEFT JOIN profiles p ON p.user_id=e.user_id ORDER BY CASE WHEN e.status='pending' THEN 0 ELSE 1 END,e.updated_at DESC LIMIT 50").all(),env.DB.prepare('SELECT status,COUNT(*) AS n FROM creator_program_enrollments GROUP BY status').all()]);
   const items=[];for(const e of rows.results){const [eligibility,risk]=await Promise.all([creatorProgramEligibility(env,e.user_id),programRisk(env,e.user_id)]);items.push({...e,eligibility,risk});}
-  return j({...CP_MODE,items});
+  const summary={pending:0,approved_pilot:0,declined:0,withdrawn:0};for(const row of counts.results)if(Object.hasOwn(summary,row.status))summary[row.status]=Number(row.n)||0;return j({...CP_MODE,items,summary});
  }
  if(u.pathname==='/api/admin/creator-program/review'&&req.method==='PUT'){
   const data=await req.json(),id=safe(data.user_id),status=data.status,reason=safe(data.reason).slice(0,500);

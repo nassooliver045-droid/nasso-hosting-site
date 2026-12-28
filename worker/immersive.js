@@ -22,7 +22,7 @@ function cinemaPool(id){
  else if(page==='explore'&&query)pool=searchResults.videos.slice();
  else if(page==='studio')pool=videos.filter(v=>v.owner===me?.id);
  else pool=page==='home'?feedVideos():videos;
- if(!pool.length&&!videos.length)pool=samples;
+ if(!pool.length&&!videos.length&&!FEATURES.shortsOnly)pool=samples;
  pool=(page==='explore'&&query?pool:filter(pool)).filter(v=>v.format==='short');
  if(!pool.some(v=>v.id===id)){const selected=[...videos,...savedVideos,...searchResults.videos,...samples].find(v=>v.id===id);if(selected)pool=[selected,...pool];}
  return [...new Map(pool.map(v=>[v.id,v])).values()];
@@ -139,7 +139,7 @@ function renderCinemaInfo(s,v){
  $('#cinemaComment').onclick=()=>{if(matchMedia('(max-width:720px)').matches){s.commentOpen=!s.commentOpen;$('#cinemaComments').classList.toggle('mobile-open',s.commentOpen);if(s.commentOpen&&s.commentsFor!==v.id)cinemaLoadComments(s,v)}else{if(s.commentsFor!==v.id)cinemaLoadComments(s,v);$('#cinemaCommentText').focus();}};
  $('#cinemaShare').onclick=async()=>{const url=location.origin+'/?v='+v.id;try{if(navigator.share)await navigator.share({title:v.title,url});else{await navigator.clipboard.writeText(url);toast('Link copiado! Qualquer adulto pode criar uma conta no Vértice.')}}catch(e){if(e.name!=='AbortError')prompt('Copie o link:',url)}};
  if($('#cinemaReport'))$('#cinemaReport').onclick=()=>openReport('video',v.id,v.title);
- if($('#cinemaDismiss'))$('#cinemaDismiss').onclick=async()=>{try{await api('/videos/'+v.id+'/dismiss',{method:'POST'});if(alive()){recommended=recommended.filter(id=>id!==v.id);if(page==='home'&&feedMode==='recommended'&&s.index<s.pool.length-1){const idx=s.index;const nextId=s.pool[idx+1].id;openImmersive(nextId);}else $('#watchDialog').close();toast('Removido das suas recomendações.')}}catch(e){toast(e.message)}};
+ if($('#cinemaDismiss'))$('#cinemaDismiss').onclick=async()=>{try{await api('/videos/'+v.id+'/dismiss',{method:'POST'});if(alive()){recommended=recommended.filter(id=>id!==v.id);discovery=discovery.filter(id=>id!==v.id);if(page==='home'&&['recommended','discovery'].includes(feedMode)&&s.index<s.pool.length-1){const idx=s.index;const nextId=s.pool[idx+1].id;openImmersive(nextId);}else $('#watchDialog').close();toast('Removido das suas recomendações.')}}catch(e){toast(e.message)}};
  $('#cinemaCommentForm').onsubmit=async e=>{e.preventDefault();const text=$('#cinemaCommentText'),body=text.value.trim();if(!body)return;const b=e.target.querySelector('button');b.disabled=true;try{await api('/videos/'+v.id+'/comments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({body,parent_id:s.replyTo||null})});v.comments=(v.comments||0)+1;if(alive()){text.value='';s.replyTo=null;$('#replyContext').classList.add('hidden');$('#cinemaComment strong').textContent=countLabel(v.comments,'comentário','comentários');$('#cinemaComment').setAttribute('aria-label',$('#cinemaComment strong').textContent);cinemaLoadComments(s,v);}}catch(err){toast(err.message)}finally{b.disabled=false}};
  if(!matchMedia('(max-width:720px)').matches)cinemaLoadComments(s,v);
 }
