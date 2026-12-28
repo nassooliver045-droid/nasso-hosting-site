@@ -1,4 +1,8 @@
 const privacySections={
+ saved_collections:'SELECT id,title,created_at FROM saved_collections WHERE owner=? ORDER BY created_at',
+ saved_collection_items:'SELECT collection_id,video_id,created_at FROM saved_collection_items WHERE owner=? ORDER BY created_at',
+ upload_draft:'SELECT title,description,category,updated_at FROM upload_drafts WHERE owner=?',
+ video_covers:'SELECT c.video_id,c.jpeg_base64,c.updated_at FROM video_covers c JOIN videos v ON v.id=c.video_id WHERE v.owner=? ORDER BY c.updated_at',
  avatar:'SELECT jpeg_base64,updated_at FROM profile_avatars WHERE user_id=?',
  playlists:'SELECT id,title,created_at FROM creator_playlists WHERE owner=? ORDER BY created_at',
  playlist_items:'SELECT i.playlist_id,i.video_id,i.created_at FROM playlist_items i JOIN creator_playlists p ON p.id=i.playlist_id WHERE p.owner=? ORDER BY i.created_at',
@@ -9,7 +13,7 @@ const privacySections={
  ads_campaigns:"SELECT id,title,summary,details,category,budget_cents,status,review_note,created_at,updated_at FROM ads_campaigns WHERE owner_id=? ORDER BY created_at,id",
  ads_events:"SELECT campaign_id,day,event FROM ads_events WHERE user_id=? ORDER BY day,campaign_id,event",
  profile:'SELECT handle,display_name,bio,interests,personalized,dm_policy,created_at,status FROM profiles WHERE user_id=?',
- videos:'SELECT id,title,description,category,format,mime,bytes,created_at,views,moderation_status,scheduled_at,reply_comment_id,pin_slot,comments_open,pinned_comment_id FROM videos WHERE owner=? ORDER BY created_at,id',
+ videos:'SELECT id,title,description,category,format,mime,bytes,created_at,views,moderation_status,scheduled_at,reply_comment_id,pin_slot,comments_open,pinned_comment_id,duration_seconds FROM videos WHERE owner=? ORDER BY created_at,id',
  comments:'SELECT id,video_id,parent_id,body,created_at,moderation_status FROM comments WHERE user_id=? ORDER BY created_at,id',
  push:'SELECT updated_at FROM push_installations WHERE user_id=? ORDER BY updated_at',
  saved:'SELECT video_id,saved_at FROM saved_videos WHERE user_id=? ORDER BY saved_at,video_id',

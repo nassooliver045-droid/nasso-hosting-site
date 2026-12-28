@@ -96,3 +96,11 @@
 - Edição de título/descrição/categoria e permissão de novos comentários sem reenviar nem resetar métricas. Comentários antigos seguem disponíveis conforme regras de moderação. Estúdio com filtro por estado e ordenação por recente, visualizações e curtidas.
 - Explorar por interesses explicitamente selecionados, sem usar histórico para este filtro. Histórico opcional para contas com personalização ativa; mostra maior progresso registrado, não posição exata para continuar. Até 40 itens, filtrados pelas mesmas regras de visibilidade do feed; função limpar preserva curtidas e seguidores.
 - Migração aditiva 0020; dados e plano anteriores preservados. Legendas automáticas por IA, vídeo longo e pagamentos reais continuam fora do escopo.
+
+### Vértice V8 — Capas, biblioteca privada e reprodução
+- Capas JPEG verticais 270×480, até 36 KB antes da limpeza de metadados; geração local a partir do quadro selecionado do arquivo final quando o navegador consegue decodificá-lo. Criação da capa é opcional e nunca bloqueia a publicação. Estúdio permite substituir/remover, e a moderação pode revisar/remover capa com justificativa. Capas autenticadas, sem cache persistente, respeitam bloqueio/visibilidade; fallback para as prévias anteriores nos vídeos sem capa.
+- Limite na beta de 800 capas via posições únicas no banco, além do limite por criador de 100 (verificação antes de inserir). Não são armazenadas cópias do vídeo nem transcodificações adicionais. Duração validada no envio é exibida nos novos vídeos; não inventada para os antigos.
+- Até 12 pastas privadas por perfil, agrupando vídeos salvos, com criação/renomeação/exclusão e retirada de itens. Excluir pasta preserva salvos; dessalvar remove a associação por FK. Nenhum perfil público exibe essas pastas.
+- Um rascunho de texto por conta (título, descrição, categoria), explicitamente salvo; não armazena arquivo de vídeo nem agenda, requer selecionar arquivo para publicar. Exportação de dados inclui os novos registros.
+- Controle de velocidade 0,75×/1×/1,25×/1,5×/2× e repetição; repetição e avanço automático se excluem mutuamente. Preferência local. Corrigida a seleção do campo de comentário no player (input em vez de textarea).
+- Migração aditiva 0021. Hospedagem e monetização inalteradas; sem IA de transcrição, vídeos longos ou pagamentos reais.

@@ -43,6 +43,14 @@ async function reportCreate(req,env,user){
 async function adminApi(req,env,user,u){
  if(!isAdmin(req,env,user))return j({error:'Acesso restrito ao administrador.'},403);
  const p=u.pathname,method=req.method;
+ const cover=p.match(/^\/api\/admin\/cover\/([a-f0-9-]{36})$/);
+ if(cover&&['GET','PUT'].includes(method)){
+  const id=cover[1],row=await env.DB.prepare('SELECT c.jpeg_base64,v.owner FROM video_covers c JOIN videos v ON v.id=c.video_id WHERE c.video_id=?').bind(id).first();
+  if(!row)return j({error:'Capa não encontrada.'},404);
+  if(method==='GET')return v8ImageResponse(row.jpeg_base64);
+  const data=await req.json(),reason=safe(data.reason).slice(0,500);if(!reason)return j({error:'Informe a justificativa.'},400);
+  await env.DB.batch([env.DB.prepare('DELETE FROM video_covers WHERE video_id=?').bind(id),audit(env,user,'video',id,'cover_removed',reason),noticeStatement(env,row.owner,null,'moderation_video',id)]);return j({ok:true});
+ }
  const avatar=p.match(/^\/api\/admin\/avatar\/([a-z0-9_.]{3,24})$/);
  if(avatar&&['GET','PUT'].includes(method)){
   const row=await env.DB.prepare("SELECT p.user_id,a.jpeg_base64 FROM profile_avatars a JOIN profiles p ON p.user_id=a.user_id WHERE p.handle=? COLLATE NOCASE").bind(avatar[1]).first();if(!row)return j({error:'Foto não encontrada.'},404);
