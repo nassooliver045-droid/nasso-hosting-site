@@ -146,6 +146,7 @@ assert.equal(creatorMetrics.retention,null);assert.equal(creatorMetrics.videos[0
 const otherMetrics=await (await studio('u3')).json();
 assert.equal(otherMetrics.totals.videos,0);assert.equal(otherMetrics.period_views,0);assert.equal(otherMetrics.videos.length,0);
 for(let i=0;i<5;i++){const viewer='analytics-viewer-'+i;await register(viewer,'metrics'+i,true);assert.equal((await watch(modId,viewer,2,2)).status,200);}
+const qualityFeed=await (await call('/api/videos',{},'u3')).json();assert.ok(qualityFeed.recommended.includes(modId));assert.ok(!('retention' in qualityFeed)&&!('quality' in qualityFeed));assert.ok(qualityFeed.videos.every(v=>!('avg_completion' in v)&&!('viewers' in v)));
 const retResult=(await (await studio('u1')).json());const ret=retResult.retention;assert.equal(retResult.videos[0].retention.avg_completion,1);assert.equal(ret.samples,5);assert.equal(ret.avg_completion,1);assert.equal(ret.avg_seconds,2);
 await call('/api/history',{method:'DELETE'},'analytics-viewer-0');assert.equal((await (await studio('u1')).json()).retention,null);
 assert.equal((await (await studio('u1')).json()).videos[0].retention,null);

@@ -1,7 +1,7 @@
 // Small, explainable ranking model: freshness and smoothed public engagement,
 // optional personal affinities, recent viewing behavior and creator diversity.
-function rankVideos(videos, profile, history, likedTopics, now=Date.now()){
- const use=!!profile?.personalized, topics=new Map(),creators=new Map(),seen=new Map();
+function rankVideos(videos, profile, history, likedTopics, now=Date.now(), retention=[]){
+ const use=!!profile?.personalized&&profile.status!=='suspended', topics=new Map(),creators=new Map(),seen=new Map();
  const day=86400000,clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
  const num=x=>Number.isFinite(Number(x))?Number(x):0;
  const age=t=>Math.max(0,(now-num(t??now))/day);
@@ -23,24 +23,30 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now()){
    add(creators,row.owner,signal*.65*decay,-12,28);
   }
  }
+ const qualityHistory=new Map(retention.filter(x=>num(x.viewers)>=5).map(x=>[x.video_id,x]));
  const pending=videos.filter(v=>!use||!seen.get(v.id)?.dismissed).map(v=>{
   const days=age(v.created_at),views=Math.max(0,num(v.views)),likes=Math.max(0,num(v.likes)),comments=Math.max(0,num(v.comments));
   // Prior smooths tiny samples and caps popularity so newcomers can compete.
   const quality=clamp((likes+Math.min(comments,likes+2)*.5+2)/(Math.max(views,likes)+12),0,1);
-  let score=24*Math.exp(-days/9)+quality*18+Math.min(7,Math.log1p(views)*1.4);
+  // Retention is a small, smoothed signal from consenting non-owner viewers.
+  const r=qualityHistory.get(v.id);
+  const retentionSignal=r?12*((clamp(num(r.avg_completion),0,1)*num(r.viewers)+3)/(num(r.viewers)+6)-.5):0;
+  const launchBonus=days<=7?8*Math.exp(-days/7)/(1+views/15):0;
+  let score=24*Math.exp(-days/9)+quality*18+Math.min(5,Math.log1p(views)*1.1)+retentionSignal+launchBonus;
+  if(use&&v.owner===profile.user_id)score-=22;
   if(use){
    const h=seen.get(v.id);
    score+=(topics.get(v.category)||0)+(creators.get(v.owner)||0)+(v.followed?12:0);
    if(h)score-=Math.exp(-age(h.updated_at)/9)*(12+16*clamp(num(h.completion),0,1));
   }
-  return {v,score,discovery:!v.followed&&!seen.has(v.id),fresh:days<=7};
+  return {v,score,discovery:(!use||!v.followed)&&!seen.has(v.id)&&(!use||v.owner!==profile.user_id),fresh:days<=7};
  });
  const result=[];
  const counts=new Map();
- // Every fifth personalized slot is an opportunity for a new, unfamiliar creator.
+ // Every fifth slot is an opportunity for a new, unfamiliar creator.
  // Remain within the already filtered, publishable candidate set.
  while(pending.length){
-  const discoverySlot=use&&result.length%5===3;
+  const discoverySlot=result.length%5===3;
   const alternatives=discoverySlot&&pending.some(x=>x.discovery&&!counts.has(x.v.owner));
   const last=result.slice(-2);let best=-1,bestScore=-Infinity;
   for(let i=0;i<pending.length;i++){

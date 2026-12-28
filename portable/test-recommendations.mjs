@@ -22,3 +22,13 @@ const watched=[{video_id:'games',owner:'g',category:'Games',completion:1,watched
 assert.equal(rank([v('games','g','Games'),v('newgame','g','Games')],p,watched,[],now)[0].id,'newgame');
 assert.equal(rank([],p,[],[],now).length,0);
 console.log('PASS: completion, quick skips, permanent dismissal until reset, opt-out, likes, discovery, deduplication, seen-item penalty.');
+const equal=[v('low','a','Games'),v('high','b','Ciência')];
+// A tiny sample is ignored, larger cohorts only supply a bounded quality signal.
+assert.deepEqual(rank(equal,null,[],[],now,[{video_id:'high',viewers:4,avg_completion:1}]).map(x=>x.id),['low','high']);
+assert.equal(rank(equal,null,[],[],now,[{video_id:'low',viewers:10,avg_completion:.1},{video_id:'high',viewers:10,avg_completion:.95}])[0].id,'high');
+assert.ok(rank(crowded,null,[],[],now).slice(0,4).some(v=>v.owner!=='popular'));
+const own=[v('own','self','Games'),v('other','other','Games')];
+assert.equal(rank(own,{...p,user_id:'self'},[],[],now)[0].id,'other');
+const cold=[v('popular','big','Games',{views:5000,likes:200}),v('newcomer','small','Ciência')];
+assert.equal(rank(cold,null,[],[],now)[0].id,'newcomer');
+console.log('PASS: minimum retention cohort, bounded retention, discovery in non-personalized feed, creator self penalty and launch bonus.');

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const {sessionSignal,sessionTail}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('worker/session-feed.js','utf8')+'\nexport {sessionSignal,sessionTail};').toString('base64'));
+assert.equal(sessionSignal(.2,20),0);
+assert.equal(sessionSignal(1,20),-3);
+assert.equal(sessionSignal(18,20),4);
+assert.equal(sessionSignal(11,20),2);
+assert.equal(sessionSignal(1,NaN),0);
+const list=[{id:'g',category:'Games',owner:'g'},{id:'s',category:'Ciência',owner:'s'},{id:'h',category:'História',owner:'h'}];
+const signals=[{category:'Ciência',owner:'s',value:4},{category:'Games',owner:'g',value:-3}];
+assert.deepEqual(sessionTail(list,signals,false),list);
+assert.equal(sessionTail(list,signals,true)[0].id,'s');
+assert.deepEqual(new Set(sessionTail(list,signals,true).map(v=>v.id)),new Set(list.map(v=>v.id)));
+assert.deepEqual(list.map(v=>v.id),['g','s','h']);
+assert.deepEqual(sessionTail(list,[],true),list);
+console.log('PASS: ephemeral session affinity, completion and skip thresholds, opt-out, stable original inputs and unique candidate set.');

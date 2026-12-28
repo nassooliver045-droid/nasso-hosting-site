@@ -3,7 +3,7 @@ const html=fs.readFileSync('worker/ui.html','utf8');
 const immersiveCSS=fs.readFileSync('worker/immersive.css','utf8');
 const editorCore=fs.readFileSync('worker/editor-core.js','utf8');
 const editorUI=fs.readFileSync('worker/editor-ui.js','utf8');
-const immersiveJS=fs.readFileSync('worker/immersive.js','utf8');
+const immersiveJS=fs.readFileSync('worker/session-feed.js','utf8')+'\n'+fs.readFileSync('worker/immersive.js','utf8');
 const features=JSON.parse(fs.readFileSync('worker/features.json','utf8'));
 if(process.env.VERTICE_PORTABLE_BUILD==='1')features.authMode='independent';
 const programAdminHTML=fs.readFileSync('worker/creator-program-admin.html','utf8');
