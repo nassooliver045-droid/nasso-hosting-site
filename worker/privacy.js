@@ -1,6 +1,7 @@
 const privacySections={
  saved_collections:'SELECT id,title,created_at FROM saved_collections WHERE owner=? ORDER BY created_at',
  saved_collection_items:'SELECT collection_id,video_id,created_at FROM saved_collection_items WHERE owner=? ORDER BY created_at',
+ upload_receipts:'SELECT request_id,video_id,created_at FROM upload_receipts WHERE owner=? ORDER BY created_at',
  upload_draft:'SELECT title,description,category,updated_at FROM upload_drafts WHERE owner=?',
  video_covers:'SELECT c.video_id,c.jpeg_base64,c.updated_at FROM video_covers c JOIN videos v ON v.id=c.video_id WHERE v.owner=? ORDER BY c.updated_at',
  avatar:'SELECT jpeg_base64,updated_at FROM profile_avatars WHERE user_id=?',

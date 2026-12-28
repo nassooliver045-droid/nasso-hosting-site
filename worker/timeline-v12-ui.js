@@ -37,7 +37,7 @@ function v12Wait(media,event,signal,ready,timeout=12000){
 }
 async function v12Metadata(file,kind,signal){
  const url=URL.createObjectURL(file),media=document.createElement(kind);media.preload='metadata';media.playsInline=true;media.src=url;
- try{await v12Wait(media,'loadedmetadata',signal,()=>media.readyState>=1);if(!Number.isFinite(media.duration)||media.duration<.25||(kind==='video'&&!media.videoWidth))throw Error('Não foi possível ler a duração deste arquivo.');return {id:crypto.randomUUID(),name:file.name,size:file.size,url,duration:media.duration};}
+ try{await v12Wait(media,'loadedmetadata',signal,()=>media.readyState>=1);if(!Number.isFinite(media.duration)||media.duration<.25||(kind==='video'&&!media.videoWidth))throw Error('Não foi possível ler a duração deste arquivo.');return {id:crypto.randomUUID(),name:file.name,size:file.size,file,url,duration:media.duration};}
  catch(e){URL.revokeObjectURL(url);throw e;}finally{v12DisposeMedia(media);}
 }
 function v12Busy(value){
@@ -48,7 +48,7 @@ tn('v12Open').onclick=()=>{
  if(editorBusy||v12Project)return;
  v11CameraReset();editor?.video.pause();editorSetBusy(true);v12Project={controller:new AbortController(),clips:[],cues:[],audio:null,loading:false};tn('v12Panel').classList.remove('hidden');tn('v12Template').value='vertical';tn('v12Transition').value='cut';tn('v12Quality').value='540';v12DrawList();
 };
-tn('v12Close').onclick=()=>{if(v12Project&&(v12Project.clips.length||v12Project.audio||v12Session)&&!confirm('Descartar esta montagem local? O arquivo selecionado anteriormente será mantido.'))return;v12Reset();};
+tn('v12Close').onclick=()=>{if(v12Project&&(v12Project.clips.length||v12Project.audio||v12Session)&&!confirm('Fechar a montagem? Só o projeto salvo neste dispositivo será mantido. O arquivo selecionado anteriormente não será alterado.'))return;v12Reset();};
 tn('v12Template').onchange=()=>{const t=V12_TEMPLATES[tn('v12Template').value];tn('v12Transition').value=t.transition;v12RefreshStatus();};
 for(const id of ['v12Transition','v12Quality'])tn(id).onchange=v12RefreshStatus;
 tn('v12ClipFile').onchange=async e=>{
@@ -138,24 +138,25 @@ async function v12Run(exportFile){
  const AC=window.AudioContext||window.webkitAudioContext;
  if(!AC||exportFile&&(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream||!MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus'))){v12Status('A montagem requer um navegador compatível com Web Audio e exportação WebM, como Chrome ou Edge.');return;}
  const session={controller:new AbortController(),error:null},signal=session.controller.signal;v12Session=session;
- const canvas=tn('v12Canvas'),entries=[],owned=[],chunks=[];let ctx,stream,recorder,recording,bytes=0,started=0,stopped=0,timeout,result=null;
+ const canvas=tn('v12Canvas'),owned=new Set(),chunks=[];let ctx,stream,recorder,recording,bytes=0,started=0,stopped=0,timeout,result=null;
  const alive=()=>v12Project===project&&v12Session===session&&!signal.aborted;
- v12Busy(true);v12Status('Preparando mídia local…');canvas.width=plan.width;canvas.height=plan.height;
+ v12Busy(true);v12Status('Preparando mídia local…');const previewScale=!exportFile?Math.min(1,360/Math.min(plan.width,plan.height)):1;canvas.width=Math.round(plan.width*previewScale);canvas.height=Math.round(plan.height*previewScale);
  const progress=t=>{if(alive()){tn('v12Playhead').textContent=v12Num(Math.min(t,plan.total))+' / '+v12Num(plan.total)+' s';tn('v12Progress').value=Math.min(t,plan.total)/plan.total;}};
  try{
   ctx=new AC();await v12Await(ctx.resume(),signal);if(!alive())throw Error('Montagem cancelada.');
   const mixer=ctx.createDynamicsCompressor(),master=ctx.createGain();master.gain.value=.92;mixer.connect(master);
   if(exportFile){const dest=ctx.createMediaStreamDestination();master.connect(dest);stream=canvas.captureStream(24);dest.stream.getAudioTracks().forEach(track=>stream.addTrack(track));}else master.connect(ctx.destination);
   const prepare=async (source,kind,offset)=>{
-   const media=document.createElement(kind);owned.push(media);media.preload='auto';media.playsInline=true;media.src=source.url;
+   const media=document.createElement(kind);owned.add(media);media.preload='auto';media.playsInline=true;media.src=source.url;
    const node=ctx.createMediaElementSource(media),gain=ctx.createGain();gain.gain.value=0;node.connect(gain);gain.connect(mixer);
-   await v12Wait(media,'loadeddata',signal,()=>media.readyState>=2);await editorSeek(media,offset,signal);if(!alive())throw Error('Montagem cancelada.');return {media,gain};
+   await v12Wait(media,'loadeddata',signal,()=>media.readyState>=2);await editorSeek(media,offset,signal);if(!alive())throw Error('Montagem cancelada.');return {media,gain,node};
   };
-  // Sequential preparation is bounded and avoids decoding six videos concurrently.
-  for(const segment of plan.segments){const {media,gain}=await prepare(project.clips[segment.index],'video',segment.from);entries.push({media,gain,segment});}
+  // Prepare only the active clip plus its immediate successor; release each decoder after use.
+  const prepareSegment=async segment=>({...await prepare(project.clips[segment.index],'video',segment.from),segment});
+  let entry=await prepareSegment(plan.segments[0]);
   let audio=null;if(plan.audio){audio=await prepare(project.audio,'audio',plan.audio.offset);audio.gain.gain.value=plan.audio.volume;}
   if(!alive())throw Error('Montagem cancelada.');
-  v12DrawFrame(canvas,plan,entries[0].segment,entries[0].media,0);
+  v12DrawFrame(canvas,plan,entry.segment,entry.media,0);
   if(exportFile){
    recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8,opus',videoBitsPerSecond:exportBitrate(plan.total,true,plan.quality),audioBitsPerSecond:96000});
    recording=new Promise(resolve=>{recorder.ondataavailable=e=>{if(!e.data.size)return;bytes+=e.data.size;if(bytes>40*1024*1024){session.error='A montagem ficou maior que 40 MB. Reduza a duração ou qualidade.';session.controller.abort();return;}chunks.push(e.data);};recorder.onerror=()=>{session.error='Falha na exportação do navegador.';session.controller.abort();resolve(false);};recorder.onstop=()=>resolve(true);});
@@ -164,7 +165,13 @@ async function v12Run(exportFile){
   started=performance.now();timeout=setTimeout(()=>{session.error='A montagem não conseguiu manter a duração. Tente com menos clipes.';session.controller.abort();},(plan.total+3)*1000);
   v12Status(exportFile?'Exportando em tempo real. Mantenha esta janela aberta.':'Reproduzindo a prévia local.');
   if(audio)await v12Await(audio.media.play(),signal,3000);
-  for(const entry of entries){if(!alive())throw Error(session.error||'Montagem cancelada.');await v12PlaySegment(session,entry,plan,canvas,progress);}
+  for(let i=0;i<plan.segments.length;i++){
+   if(!alive())throw Error(session.error||'Montagem cancelada.');
+   const next=i+1<plan.segments.length?prepareSegment(plan.segments[i+1]).then(value=>({value}),error=>({error})):null;
+   await v12PlaySegment(session,entry,plan,canvas,progress);
+   v12DisposeMedia(entry.media);owned.delete(entry.media);try{entry.node?.disconnect();entry.gain?.disconnect()}catch{}
+   if(next){const prepared=await next;if(prepared.error)throw prepared.error;entry=prepared.value;}
+  }
   stopped=performance.now();clearTimeout(timeout);for(const media of owned)media.pause();if(!alive())throw Error(session.error||'Montagem cancelada.');
   if(exportFile){
    recorder.stop();const ok=await v12Await(recording,signal,8000);if(!ok||!alive()||!chunks.length)throw Error(session.error||'Não foi possível concluir a exportação.');
@@ -173,7 +180,7 @@ async function v12Run(exportFile){
    const fixed=repairWebmDuration(await new Blob(chunks,{type:'video/webm'}).arrayBuffer(),elapsed);if(!alive())throw Error('Montagem cancelada.');if(fixed.length>40*1024*1024)throw Error('O arquivo ultrapassou 40 MB.');
    result=new File([fixed],'vertice-montagem.webm',{type:'video/webm'});
   }else{progress(plan.total);v12Status('Prévia concluída. Exporte para usar a montagem na publicação.');}
- }catch(e){if(v12Project===project)v12Status(session.error||e.message);}
+ }catch(e){session.controller.abort();if(v12Project===project)v12Status(session.error||e.message);}
  finally{
   clearTimeout(timeout);for(const media of owned)v12DisposeMedia(media);try{if(recorder?.state==='recording')recorder.stop();}catch{}stream?.getTracks().forEach(t=>t.stop());try{await ctx?.close();}catch{}
   if(v12Session===session){v12Session=null;if(v12Project===project)v12Busy(false);}

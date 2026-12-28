@@ -128,3 +128,9 @@
 - Três templates originais com proporções 9:16, 1:1 e 16:9; enquadramento preserva o conteúdo. Resolução 360/540/720, não adaptativa.
 - Áudio próprio opcional de até 30 MB, início e volume ajustáveis; mistura com áudio dos clipes. Até oito textos com intervalos não sobrepostos, estilo e posição.
 - Prévia e exportação WebM em tempo real no navegador; tela cheia e parada. Projetos temporários, sem upload de fontes; saída selecionada no editor existente para publicação explícita. Limite de projeto 178 s, arquivo final 40 MB. Sem biblioteca de músicas ou processamento adicional no servidor.
+
+## V13 — estabilidade e recuperação
+- Projetos temporários da montagem podem ser gravados/restaurados explicitamente no IndexedDB deste navegador, um por conta, com os arquivos de origem e configurações. Sem sincronização, criptografia adicional ou upload de fontes; limite de armazenamento do navegador, opção de excluir na Central de privacidade.
+- Recuperação guarda o arquivo final na sessão (opcionalmente no IndexedDB) e identifica cada tentativa por UUID. Consulta autenticada da confirmação, reenvio manual do arquivo inteiro com a mesma chave; recibo transacional por conta impede publicação duplicada, inclusive se o vídeo já foi removido. Não é retomada de bytes. Arquivo e metadados removidos localmente após confirmação; sem envio automático em segundo plano.
+- Menos decodificadores simultâneos (clipe ativo e próximo), prévia de montagem com resolução reduzida, prévias de feed limitadas no celular e suspensas em abas ocultas ou durante edição. Atualização de feed cancela solicitação anterior.
+- Monitoramento administrativo por grupo de rota, latência média e faixa p95, interrupções, erros e memória do processo, sem identificadores individuais. Contadores reiniciam com o processo. Sem novas assinaturas ou aumento de capacidade contratada.
