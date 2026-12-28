@@ -6,6 +6,11 @@ function editPlan(duration,start,end,cover,filter,text){
  const effect=Object.hasOwn(EDIT_FILTERS,filter)?filter:'normal',caption=String(text||'').trim().slice(0,80);
  return {start:a,end:Math.min(b,d),cover:Math.max(0,Math.min(c-a,b-a-.05)),filter:effect,text:caption,render:a>.01||b<d-.01||effect!=='normal'||!!caption};
 }
+// Aim below the upload cap with headroom for variable bitrate and container overhead.
+function exportBitrate(seconds,compress=false){
+ const duration=Math.max(.25,Number(seconds)||180),budget=Math.floor(28*1024*1024*8/duration)-96000;
+ return Math.max(300000,Math.min(compress?850000:1300000,budget));
+}
 function coverAt(value,duration){const n=value===null||value===undefined||value==='' ? .1 : Number(value);return Number.isFinite(n)&&n>=0?Math.min(n,Math.max(0,(Number.isFinite(duration)?duration:180)-.05)):.1;}
 function ebmlRead(bytes,at,id=false){
  let mask=128,n=1;while(n<=8&&!(bytes[at]&mask)){mask>>=1;n++}if(n>8||at+n>bytes.length)throw Error('WebM inválido.');

@@ -35,8 +35,19 @@ async function adminApi(req,env,user,u){
   ]);
   const since=Date.now()-7*86400000;const [posts,joins,complaints]=await Promise.all(['videos','profiles','reports'].map(table=>env.DB.prepare('SELECT date(created_at/1000,\'unixepoch\') AS day,COUNT(*) AS n FROM '+table+' WHERE created_at>=? GROUP BY day').bind(since).all()));
   const days=Array.from({length:7},(_,i)=>{const day=new Date(Date.now()-(6-i)*86400000).toISOString().slice(0,10);return {day,videos:posts.results.find(x=>x.day===day)?.n||0,users:joins.results.find(x=>x.day===day)?.n||0,reports:complaints.results.find(x=>x.day===day)?.n||0}});
+  const day=new Date().toISOString().slice(0,10),week=new Date(Date.now()-6*86400000).toISOString().slice(0,10);
+  const [activeToday,activeWeek,firstFeed,landing,weekViews,saves,returning]=await Promise.all([
+   env.DB.prepare('SELECT COUNT(*) AS n FROM beta_active_daily WHERE day=?').bind(day).first(),
+   env.DB.prepare('SELECT COUNT(DISTINCT user_id) AS n FROM beta_active_daily WHERE day>=? AND day<=?').bind(week,day).first(),
+   env.DB.prepare('SELECT COUNT(*) AS n FROM beta_first_feed').first(),
+   env.DB.prepare('SELECT COALESCE(SUM(loads),0) AS n FROM beta_landing_daily WHERE day>=? AND day<=?').bind(week,day).first(),
+   env.DB.prepare('SELECT COALESCE(SUM(views),0) AS n FROM video_daily_views WHERE day>=? AND day<=?').bind(week,day).first(),
+   env.DB.prepare('SELECT COUNT(*) AS n FROM saved_videos').first(),
+   env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT user_id FROM beta_active_daily WHERE day>=? AND day<=? GROUP BY user_id HAVING COUNT(*)>=2) a').bind(week,day).first()
+  ]);
+  const growth={day,week,active_today:activeToday.n,active_week:activeWeek.n,first_feed:firstFeed.n,landing_loads:landing.n,views_week:weekViews.n,saves:saves.n,returning_week:returning.n};
   const beta=env.BETA_STATUS?await env.BETA_STATUS():null;
-  return j({users,videos,comments:comments.total,likes:likes.total,reports,activity:activity.results,days,beta});
+  return j({users,videos,comments:comments.total,likes:likes.total,reports,activity:activity.results,days,beta,growth});
  }
  const list=p.match(/^\/api\/admin\/(users|videos|comments|reports|audit)$/);
  if(list&&method==='GET'){

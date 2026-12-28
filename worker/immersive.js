@@ -17,13 +17,13 @@ function playedSeconds(player){let seconds=0;for(let k=0;k<player.played.length;
 function cinemaPool(id){
  let pool;
  if(page==='following')pool=videos.filter(v=>v.followed);
- else if(page==='saved')pool=[...videos,...samples].filter(v=>saved.includes(v.id));
+ else if(page==='saved')pool=savedVideos.slice();
  else if(page==='hashtag')pool=videos.filter(v=>v.hashtags?.includes(activeTag));
  else if(page==='studio')pool=videos.filter(v=>v.owner===me?.id);
  else pool=page==='home'?feedVideos():videos;
  if(!pool.length&&!videos.length)pool=samples;
  pool=filter(pool).filter(v=>v.format==='short');
- if(!pool.some(v=>v.id===id)){const selected=[...videos,...samples].find(v=>v.id===id);if(selected)pool=[selected,...pool];}
+ if(!pool.some(v=>v.id===id)){const selected=[...videos,...savedVideos,...samples].find(v=>v.id===id);if(selected)pool=[selected,...pool];}
  return [...new Map(pool.map(v=>[v.id,v])).values()];
 }
 function cinemaStop(){
@@ -83,8 +83,14 @@ function openImmersive(id){
   s.cleanPlayer=()=>{cleaned=true;hideBuffer()};
   for(const event of ['waiting','stalled','seeking','loadstart'])player.addEventListener(event,showBuffer);
   for(const event of ['playing','canplay','pause','error','ended'])player.addEventListener(event,hideBuffer);
-  let counted=false,countInFlight=false,attempts=0,lastSent=0;
-  function record(force=false){const seconds=playedSeconds(player),duration=player.duration;if(!counted&&!countInFlight&&attempts<2&&profile?.status==='active'&&v.owner!==me?.id&&(seconds>=2||(player.ended&&seconds>=duration*.8))){countInFlight=true;attempts++;trackWatch(api('/videos/'+v.id+'/view',{method:'POST',keepalive:true}).then(()=>{counted=true}).finally(()=>{countInFlight=false}));}if(!profile?.personalized||!Number.isFinite(duration)||duration<=0||seconds<=lastSent||(!force&&seconds-lastSent<8))return;if(seconds>=.75||seconds/duration>=.8){lastSent=seconds;trackWatch(api('/videos/'+v.id+'/watch',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({seconds,duration}),keepalive:true}));}}
+  let counted=false,countInFlight=false,attempts=0,lastSent=0,token=null,readyAt=0,tokenTimer=0;
+  const cleanBuffer=s.cleanPlayer;s.cleanPlayer=()=>{cleanBuffer();clearTimeout(tokenTimer);};
+  if(profile?.status==='active'&&v.owner!==me?.id){
+   api('/videos/'+v.id+'/playback',{method:'POST'}).then(r=>{if(cleaned||!r.token)return;token=r.token;readyAt=performance.now()+Number(r.min_wait_ms||1600)+50;record()}).catch(()=>{});
+  }
+  function record(force=false){const seconds=playedSeconds(player),duration=player.duration;if(token&&!counted&&!countInFlight&&attempts<2&&(seconds>=2||(player.ended&&seconds>=duration*.8))){
+   const delay=readyAt-performance.now();if(delay>0){if(!cleaned){clearTimeout(tokenTimer);tokenTimer=setTimeout(()=>record(true),delay+10)}}else{countInFlight=true;attempts++;trackWatch(api('/videos/'+v.id+'/view',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token}),keepalive:true}).then(()=>{counted=true}).finally(()=>{countInFlight=false}));}
+  }if(!profile?.personalized||!Number.isFinite(duration)||duration<=0||seconds<=lastSent||(!force&&seconds-lastSent<8))return;if(seconds>=.75||seconds/duration>=.8){lastSent=seconds;trackWatch(api('/videos/'+v.id+'/watch',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({seconds,duration}),keepalive:true}));}}
   s.record=record;
   player.addEventListener('timeupdate',()=>{if(s.player===player){record();progress()}});
   player.addEventListener('loadedmetadata',()=>{if(s.player===player)progress()});
@@ -118,10 +124,10 @@ function renderCinemaInfo(s,v){
  const name=v.author||'Criador',author=v.handle?'<button class="author-link" data-creator="'+esc(v.handle)+'">'+esc(name)+'</button><small>@'+esc(v.handle)+'</small>':'<strong>'+esc(name)+'</strong><small>'+esc(v.category)+'</small>';
  $('#cinemaAuthor').innerHTML='<div class="cinema-author"><span class="miniavatar">'+esc(name[0].toUpperCase())+'</span><div class="cinema-authname">'+author+'</div>'+(!v.demo&&v.owner!==me?.id?'<button id="cinemaFollow" class="cinema-button follow '+(v.followed?'is-on':'')+'">'+(v.followed?'Seguindo':'Seguir')+'</button>':'')+'</div>';
  $('#cinemaMeta').innerHTML='<h2>'+esc(v.title)+'</h2><div class="subtle">'+esc(v.category)+(v.demo?' · Ilustrativo':' · '+(v.views||0)+' visualizações')+'</div>'+(v.description?'<p>'+esc(v.description)+'</p>':'')+videoTagChips(v);
- const actions=$('#cinemaActions');actions.innerHTML=cinemaAction('cinemaLike',v.demo?'Curtir':countLabel(v.likes,'curtida','curtidas'),'heart',!!v.liked,!!v.demo)+cinemaAction('cinemaComment',v.demo?'Comentar':countLabel(v.comments,'comentário','comentários'),'message',false,!!v.demo)+cinemaAction('cinemaSave',saved.includes(v.id)?'Salvo':'Salvar','bookmark',saved.includes(v.id))+cinemaAction('cinemaShare','Compartilhar','share',false,!!v.demo);
+ const actions=$('#cinemaActions');actions.innerHTML=cinemaAction('cinemaLike',v.demo?'Curtir':countLabel(v.likes,'curtida','curtidas'),'heart',!!v.liked,!!v.demo)+cinemaAction('cinemaComment',v.demo?'Comentar':countLabel(v.comments,'comentário','comentários'),'message',false,!!v.demo)+cinemaAction('cinemaSave',saved.includes(v.id)?'Salvo':'Salvar','bookmark',saved.includes(v.id),!!v.demo)+cinemaAction('cinemaShare','Compartilhar','share',false,!!v.demo);
  $('#cinemaExtra').innerHTML=v.demo?'<div class="cinema-demo-note">Este exemplo é uma imagem ilustrativa, não um vídeo.<br><button class="link" id="cinemaPublish">Publicar seu primeiro vídeo</button></div>':((profile?.personalized?'<button class="cinema-dismiss" id="cinemaDismiss">Não tenho interesse</button>':'')+(v.owner!==me?.id?'<button class="cinema-dismiss" id="cinemaReport" style="margin-left:12px">Denunciar vídeo</button>':''));
  $('#cinemaComments').classList.toggle('hidden',!!v.demo);$('#cinemaComments').classList.remove('mobile-open');s.commentOpen=false;s.commentsFor=null;$('#cinemaCommentText').value='';$('#cinemaCommentsTitle').textContent='Comentários';$('#cinemaCommentList').innerHTML='<p class="notice">Carregando comentários…</p>';
- $('#cinemaSave').onclick=()=>{saved=saved.includes(v.id)?saved.filter(x=>x!==v.id):[...saved,v.id];setPref('verticeSaved',JSON.stringify(saved));const b=$('#cinemaSave');b.classList.toggle('is-on',saved.includes(v.id));b.setAttribute('aria-pressed',String(saved.includes(v.id)));b.querySelector('strong').textContent=saved.includes(v.id)?'Salvo':'Salvar';b.setAttribute('aria-label',b.querySelector('strong').textContent)};
+ $('#cinemaSave').onclick=async()=>{const b=$('#cinemaSave');b.disabled=true;try{if(await toggleSaved(v)&&alive()){b.classList.toggle('is-on',saved.includes(v.id));b.setAttribute('aria-pressed',String(saved.includes(v.id)));b.querySelector('strong').textContent=saved.includes(v.id)?'Salvo':'Salvar';b.setAttribute('aria-label',b.querySelector('strong').textContent)}}catch(e){toast(e.message)}finally{b.disabled=false}};
  if(v.demo){$('#cinemaPublish').onclick=()=>{$('#watchDialog').close();openUpload()};return;}
  if($('#cinemaFollow'))$('#cinemaFollow').onclick=async()=>{const b=$('#cinemaFollow');b.disabled=true;try{const r=await api('/videos/'+v.id+'/follow',{method:'POST'});for(const x of videos)if(x.owner===v.owner)x.followed=r.followed;v.followed=r.followed;if(alive()){b.textContent=r.followed?'Seguindo':'Seguir';b.classList.toggle('is-on',r.followed)}}catch(e){toast(e.message)}finally{b.disabled=false}};
  $('#cinemaLike').onclick=async()=>{const b=$('#cinemaLike');b.disabled=true;try{const r=await api('/videos/'+v.id+'/like',{method:'POST'});v.liked=r.liked;v.likes=Math.max(0,(v.likes||0)+(r.liked?1:-1));if(alive()){b.classList.toggle('is-on',v.liked);b.setAttribute('aria-pressed',String(v.liked));b.querySelector('strong').textContent=countLabel(v.likes,'curtida','curtidas');b.setAttribute('aria-label',b.querySelector('strong').textContent)}}catch(e){toast(e.message)}finally{b.disabled=false}};

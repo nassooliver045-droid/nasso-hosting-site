@@ -34,8 +34,31 @@ assert.equal((await call(p+'/comments',{method:'POST',body:JSON.stringify({body:
 assert.equal((await call(p+'/view',{method:'POST'},'no-profile')).status,403);
 assert.equal((await call(p+'/like',{method:'POST'},'no-profile')).status,403);
 assert.equal((await (await call(p+'/view',{method:'POST'})).json()).recorded,false);
-assert.equal((await (await call(p+'/view',{method:'POST'},'u2')).json()).recorded,true);
-assert.equal((await (await call(p+'/view',{method:'POST'},'u2')).json()).recorded,false);
+const startPlayback=async(path,user)=>{const r=await call(path+'/playback',{method:'POST'},user);assert.equal(r.status,200);return (await r.json()).token};
+const recordPlayback=(path,user,token)=>call(path+'/view',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})},user);
+const agePlayback=(path,user,ms=2000)=>db.prepare('UPDATE playback_sessions SET issued_at=? WHERE viewer_id=? AND video_id=?').run(Date.now()-ms,user,path.split('/').at(-1));
+const countPlayback=async(path,user)=>{const token=await startPlayback(path,user);agePlayback(path,user);return recordPlayback(path,user,token)};
+assert.equal((await call(p+'/view',{method:'POST'},'u2')).status,400);
+const proof=await startPlayback(p,'u2');
+assert.equal((await (await recordPlayback(p,'u2',proof)).json()).recorded,false);
+agePlayback(p,'u2');
+assert.equal((await (await recordPlayback(p,'u3',proof)).json()).recorded,false);
+assert.equal((await (await recordPlayback(p,'u2',proof)).json()).recorded,true);
+assert.equal((await (await recordPlayback(p,'u2',proof)).json()).recorded,false);
+assert.equal((await (await countPlayback(p,'u2')).json()).recorded,false);
+const expired=await startPlayback(p,'u3');agePlayback(p,'u3',11*60000);
+assert.equal((await (await recordPlayback(p,'u3',expired)).json()).recorded,false);
+const save=(path,user,saved)=>call('/api/saved/'+path.split('/').at(-1),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({saved})},user);
+assert.equal((await save(p,'no-profile',true)).status,403);
+assert.equal((await save(p,'u2',true)).status,200);assert.equal((await save(p,'u2',true)).status,200);
+assert.deepEqual((await (await call('/api/saved',{},'u2')).json()).videos.map(v=>v.id),[id]);
+assert.equal((await (await call('/api/saved',{},'u3')).json()).videos.length,0);
+assert.equal((await (await call('/api/account/export?section=saved',{},'u2')).json()).items[0].video_id,id);
+assert.equal((await save(p,'u2',false)).status,200);
+assert.equal((await (await call('/api/saved',{},'u2')).json()).videos.length,0);
+const directFollow=await call('/api/creators/criador1/follow',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({followed:true})},'u2');assert.equal(directFollow.status,200);assert.equal((await directFollow.json()).followers,1);
+console.log('V2.2 tests passed: session proof, minimum waiting, cross-account and replay rejection, expiry, daily dedupe, private saved sync, export and idempotent direct follow.');
+
 const row=(await (await call('/api/videos',{},'u2')).json()).videos[0];assert.equal(row.likes,1);assert.equal(row.comments,1);assert.equal(row.views,1);assert.equal(row.followed,1);
 const g=await upload(bytes,'short','video/mp4','Games','u3');assert.equal(g.status,201);const gameId=(await g.json()).id;
 const rec=(await (await call('/api/videos',{},'u2')).json());assert.ok(rec.recommended.includes(gameId));assert.equal(rec.videos.find(v=>v.id===gameId).author,'Criador u3');
@@ -50,7 +73,7 @@ assert.equal((await call('/api/history',{method:'DELETE'},'u2')).status,200);ass
 const creator=(await (await call('/api/creators/criador1',{},'u2')).json());assert.equal(creator.followers,1);assert.equal(creator.profile.display_name,'Criador u1');assert.equal(creator.profile.interests,undefined);
 assert.equal((await watch(gameId,'u2')).status,200);assert.equal((await register('u2','criador2',false)).status,200);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM watch_history WHERE user_id=?').get('u2').n,0);
 assert.equal((await call('/api/videos/'+gameId,{method:'DELETE'},'u3')).status,200);
-assert.equal((await call(p,{method:'DELETE'},'u2')).status,403);assert.equal((await call(p,{method:'DELETE'})).status,200);
+assert.equal((await save(p,'u2',true)).status,200);assert.equal((await call(p,{method:'DELETE'},'u2')).status,403);assert.equal((await call(p,{method:'DELETE'})).status,200);assert.equal((await (await call('/api/saved',{},'u2')).json()).videos.length,0);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM saved_videos WHERE video_id=?').get(id).n,0);
 db.prepare("INSERT INTO videos(id,owner,author,title,description,category,format,mime,bytes,created_at,views) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run('aabb','u1','Teste','Longo anterior','','Ciência','long','video/mp4',bytes.length,1,0);objs.set('videos/aabb',{buf:bytes,type:'video/mp4'});assert.equal((await call('/api/videos/aabb/media')).status,404);assert.equal((await call('/api/videos/aabb/like',{method:'POST'})).status,404);assert.equal((await (await call('/api/videos')).json()).videos.length,0);assert.equal(db.prepare("SELECT COUNT(*) AS count FROM videos WHERE format='long'").get().count,1);console.log('API smoke test passed: upload, streaming range, feed, like, follow, comment, view, owner delete; short MP4 and WebM accepted; long and invalid uploads denied; older long content preserved and hidden; profiles, unique handles, recommendation dismissal, personalized history & reset, creator followers and privacy.');
 const rank=(await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('worker/recommendations.js','utf8')+'\nexport default rankVideos;').toString('base64'))).default;
 const base=[{id:'science',owner:'a',category:'Ciência',created_at:1000,likes:0,views:0},{id:'games',owner:'b',category:'Games',created_at:1000,likes:0,views:0}];
@@ -93,7 +116,7 @@ assert.equal((await register('u1','criador1')).status,403);
 assert.equal((await call('/api/creators/criador1',{},'u2')).status,404);
 assert.equal((await moderate('users','u1','active')).status,200);
 assert.equal((await call(modPath+'/media')).status,200);
-const overview=await adminCall('overview');assert.equal(overview.status,200);const metrics=await overview.json();assert.equal(metrics.reports.open,2);assert.equal(metrics.videos.total,1);
+const overview=await adminCall('overview');assert.equal(overview.status,200);const metrics=await overview.json();assert.equal(metrics.reports.open,2);assert.equal(metrics.videos.total,1);assert.equal(metrics.growth.active_today,0);assert.equal(metrics.growth.saves,0);
 assert.ok(metrics.activity.length>=6);
 for(const section of ['users','videos','comments','reports','audit']){const r=await adminCall(section);assert.equal(r.status,200);assert.ok((await r.json()).total>0);}
 console.log('Admin authorization, reporting, moderation, visibility, suspension, restoration, protected media review, audit & statistics passed.');
@@ -128,7 +151,7 @@ let last;
 for(let i=0;i<20;i++)last=await send('u1','criador3','Mensagem de limite '+i);
 assert.equal(last.status,429);
 const beforeViews=(await (await call('/api/videos',{},'u1')).json()).videos.find(v=>v.id===modId).views;
-await call(modPath+'/view',{method:'POST'},'u2');await call(modPath+'/view',{method:'POST'},'u2');
+await countPlayback(modPath,'u2');await countPlayback(modPath,'u2');
 const afterViews=(await (await call('/api/videos',{},'u1')).json()).videos.find(v=>v.id===modId).views;assert.equal(afterViews-beforeViews,1);
 const res=await call('/');const csp=res.headers.get('content-security-policy');assert.ok(csp.includes("script-src 'nonce-"));assert.ok(csp.includes("worker-src 'self'"));const body=await res.text();assert.ok(body.includes('<script nonce="'));assert.equal((await social('preferences',{...json({dm_policy:'everyone'}),headers:{'origin':'https://evil.invalid','content-type':'application/json'}},'u3')).status,403);
 console.log('Social tests passed: private participants, opt-in DM policy, inbox/read notifications, reported-message scope, bidirectional blocking, rate limit, deduplicated views, CSP and origin checks.');
@@ -191,7 +214,7 @@ console.log('Privacy tests passed: scoped export, private messages, deletion req
 // Trending uses actual daily counters, not lifetime totals or illustrative tiles.
 const beforeTrend=(await (await call('/api/videos',{},'u2')).json()).trending;
 assert.equal(beforeTrend.items.some(v=>v.id===modId),false);
-for(const viewer of ['trend-viewer-1','trend-viewer-2','trend-viewer-3']){await register(viewer,viewer.replaceAll('-','_'));assert.equal((await call(modPath+'/view',{method:'POST'},viewer)).status,200);}
+for(const viewer of ['trend-viewer-1','trend-viewer-2','trend-viewer-3']){await register(viewer,viewer.replaceAll('-','_'));assert.equal((await countPlayback(modPath,viewer)).status,200);}
 const high=(await (await call('/api/videos',{},'u2')).json()).trending;
 assert.equal(high.items[0].id,modId);assert.equal(high.items[0].views7,4);
 assert.ok(high.categories.some(c=>c.views===4));

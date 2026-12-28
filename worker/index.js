@@ -19,11 +19,12 @@ function videoDuration(buffer,mime){
 }
 const profileOf=(env,id)=>id?env.DB.prepare('SELECT * FROM profiles WHERE user_id=?').bind(id).first():Promise.resolve(null);
 function clientProfile(p){return p?{handle:p.handle,display_name:p.display_name,bio:p.bio,interests:JSON.parse(p.interests),personalized:!!p.personalized,created_at:p.created_at,status:p.status,moderation_reason:p.moderation_reason,dm_policy:p.dm_policy}:null;}
-async function getVideos(env,user,owner,includeModerated=false){
+async function getVideos(env,user,owner,includeModerated=false,savedBy=null){
  const filters=[];const args=[user?.id||'',user?.id||''];
  if(!includeModerated){filters.push("v.moderation_status='published'");filters.push("p.status='active'");}
  if(FEATURES.shortsOnly)filters.push("v.format='short'");
  if(owner){filters.push('v.owner=?');args.push(owner);}
+ if(savedBy){filters.push('EXISTS(SELECT 1 FROM saved_videos s WHERE s.video_id=v.id AND s.user_id=?)');args.push(savedBy);}
  if(user&&!includeModerated){filters.push('NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=v.owner) OR (b.blocker_id=v.owner AND b.blocked_id=?))');args.push(user.id,user.id);}
  const query='SELECT v.*, COALESCE(p.display_name,v.author) AS display_author,p.handle AS handle,(SELECT COUNT(*) FROM likes l JOIN profiles lp ON lp.user_id=l.user_id WHERE l.video_id=v.id AND lp.status=\'active\') AS likes,(SELECT COUNT(*) FROM comments c LEFT JOIN profiles cp ON cp.user_id=c.user_id WHERE c.video_id=v.id AND c.moderation_status=\'visible\' AND cp.status=\'active\') AS comments, EXISTS(SELECT 1 FROM likes l WHERE l.video_id=v.id AND l.user_id=?) AS liked, EXISTS(SELECT 1 FROM follows f WHERE f.creator_id=v.owner AND f.user_id=?) AS followed FROM videos v LEFT JOIN profiles p ON p.user_id=v.owner '+(filters.length?'WHERE '+filters.join(' AND ')+' ':'')+'ORDER BY v.created_at DESC LIMIT 200';
  const rows=(await env.DB.prepare(query).bind(...args).all()).results;
@@ -61,6 +62,24 @@ if(p.startsWith('/api/account/'))return await privacyApi(req,env,user,u);
 if(p.startsWith('/api/admin/'))return await adminApi(req,env,user,u);
 if(p.startsWith('/api/social/'))return await socialApi(req,env,user,u);
 if(p==='/api/reports'&&method==='POST')return await reportCreate(req,env,user);
+if(p==='/api/saved'&&method==='GET'){
+ if(!user)return j({error:'Entre na sua conta.'},401);
+ return j({videos:await getVideos(env,user,null,false,user.id)});
+}
+const savedMatch=p.match(/^\/api\/saved\/([a-f0-9-]+)$/);
+if(savedMatch&&method==='PUT'){
+ if(!user||(await profileOf(env,user.id))?.status!=='active')return j({error:'Crie um perfil ativo para salvar vídeos.'},403);
+ if(!await rateAllow(env,user.id,'saved',60,60))return rateDenied();
+ const body=await req.json(),id=savedMatch[1];if(typeof body.saved!=='boolean')return j({error:'Estado inválido.'},400);
+ if(!body.saved){await env.DB.prepare('DELETE FROM saved_videos WHERE user_id=? AND video_id=?').bind(user.id,id).run();return j({saved:false});}
+ const video=await getReviewVideo(env,id);if(!activeVideo(video)||(FEATURES.shortsOnly&&video.format!=='short')||await isBlocked(env,user.id,video.owner))return j({error:'Vídeo não encontrado.'},404);
+ const existing=await env.DB.prepare('SELECT 1 FROM saved_videos WHERE user_id=? AND video_id=?').bind(user.id,id).first();
+ if(!existing){
+ const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM saved_videos WHERE user_id=?').bind(user.id).first();if(count.n>=200)return j({error:'Limite de 200 vídeos salvos nesta beta.'},409);
+ await env.DB.prepare('INSERT INTO saved_videos(user_id,video_id,saved_at) VALUES(?,?,?) ON CONFLICT(user_id,video_id) DO NOTHING').bind(user.id,id,Date.now()).run();
+ }
+ return j({saved:true});
+}
 if(p==='/api/me'&&method==='GET'){const profile=await profileOf(env,user?.id);return j({user,profile:clientProfile(profile),admin:isAdmin(req,env,user)});}
 if(p==='/api/videos'&&method==='GET'){const rows=await getVideos(env,user),profile=await profileOf(env,user?.id);const [[history,likes],trending,myVideos,quality]=await Promise.all([recommendationInputs(env,user,profile),trendingFor(env,rows),user?getVideos(env,user,user.id,true):[],recommendationQuality(env,rows)]);return j({videos:rows,recommended:rankVideos(rows,profile,history,likes,Date.now(),quality).map(v=>v.id),trending,hashtags:hashtagIndex(rows,trending),my_videos:myVideos});}
 if(p==='/api/profile'&&method==='PUT'){
@@ -77,13 +96,26 @@ if(p==='/api/profile'&&method==='PUT'){
  return j({profile:clientProfile(await profileOf(env,user.id))});
 }
 if(p==='/api/history'&&method==='DELETE'){if(!user)return j({error:'Entre na sua conta.'},401);await env.DB.prepare('DELETE FROM watch_history WHERE user_id=?').bind(user.id).run();return j({ok:true});}
+const creatorFollow=p.match(/^\/api\/creators\/([a-z0-9_.]{3,24})\/follow$/);
+if(creatorFollow&&method==='PUT'){
+ if(!user||(await profileOf(env,user.id))?.status!=='active')return j({error:'Crie um perfil ativo para seguir.'},403);
+ const target=await env.DB.prepare('SELECT user_id,status FROM profiles WHERE handle=? COLLATE NOCASE').bind(creatorFollow[1]).first();
+ if(target?.status!=='active'||await isBlocked(env,user.id,target.user_id))return j({error:'Perfil não encontrado.'},404);
+ if(target.user_id===user.id)return j({error:'Este é seu próprio perfil.'},400);
+ const data=await req.json();if(typeof data.followed!=='boolean')return j({error:'Estado inválido.'},400);
+ if(!await rateAllow(env,user.id,'follow',25,60))return rateDenied();
+ if(data.followed){const result=await env.DB.prepare('INSERT OR IGNORE INTO follows VALUES(?,?)').bind(user.id,target.user_id).run();if(Number(result.meta?.changes??result.changes??0)>0)await notifySocial(env,target.user_id,user.id,'follow',user.id,'follow:'+user.id);}
+ else await env.DB.prepare('DELETE FROM follows WHERE user_id=? AND creator_id=?').bind(user.id,target.user_id).run();
+ return j({followed:data.followed,followers:(await env.DB.prepare("SELECT COUNT(*) AS n FROM follows f JOIN profiles p ON p.user_id=f.user_id WHERE f.creator_id=? AND p.status='active'").bind(target.user_id).first()).n});
+}
 if(p.startsWith('/api/creators/')&&method==='GET'){
  const handle=decodeURIComponent(p.slice('/api/creators/'.length));if(!/^[a-z0-9_.]{3,24}$/.test(handle))return j({error:'Perfil não encontrado'},404);
  const profile=await env.DB.prepare('SELECT * FROM profiles WHERE handle=? COLLATE NOCASE').bind(handle).first();if(!profile||profile.status!=='active'||await isBlocked(env,user?.id,profile.user_id))return j({error:'Perfil não encontrado'},404);
  const [videos,followers]=await Promise.all([getVideos(env,user,profile.user_id),env.DB.prepare('SELECT COUNT(*) AS n FROM follows f JOIN profiles p ON p.user_id=f.user_id WHERE f.creator_id=? AND p.status=\'active\'').bind(profile.user_id).first()]);
- return j({profile:{handle:profile.handle,display_name:profile.display_name,bio:profile.bio},videos,followers:followers.n});
+ const [followed,stats]=await Promise.all([user?env.DB.prepare('SELECT 1 FROM follows WHERE user_id=? AND creator_id=?').bind(user.id,profile.user_id).first():null,env.DB.prepare("SELECT COUNT(*) AS count,COALESCE(SUM(views),0) AS views FROM videos WHERE owner=? AND moderation_status='published' AND format='short'").bind(profile.user_id).first()]);
+ return j({profile:{handle:profile.handle,display_name:profile.display_name,bio:profile.bio},videos,followers:followers.n,followed:!!followed,stats});
 }
-const match=p.match(/^\/api\/videos\/([a-f0-9-]+)(?:\/(media|like|comments|view|follow|watch|dismiss))?$/);
+const match=p.match(/^\/api\/videos\/([a-f0-9-]+)(?:\/(media|like|comments|view|playback|follow|watch|dismiss))?$/);
 if(match&&match[2]==='media'&&method==='GET'){
  const video=await getReviewVideo(env,match[1]);if(!activeVideo(video)||(FEATURES.shortsOnly&&video.format!=='short')||await isBlocked(env,user?.id,video.owner))return j({error:'Vídeo não encontrado'},404);return await serveVideo(req,env,match[1]);
 }
@@ -101,7 +133,7 @@ let duration=NaN;if(format==='short'){duration=videoDuration(bytes,mime);if(!Num
 const id=crypto.randomUUID();try{await env.BUCKET.put('videos/'+id,bytes,{owner:user.id,httpMetadata:{contentType:mime}})}catch(e){if(e?.code==='BETA_STORAGE_LIMIT')return j({error:'Limite de armazenamento da beta atingido.'},429);throw e}try{await env.DB.prepare('INSERT INTO videos(id,owner,author,title,description,category,format,mime,bytes,created_at,cover_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,user.id,profile.display_name,title,description,category,format,mime,size,Date.now(),coverAt(u.searchParams.get('cover'),duration)).run();}catch(e){await env.BUCKET.delete('videos/'+id);throw e;}return j({id},201);}
 if(match){
 const [,id,action]=match;const video=await getReviewVideo(env,id);if(video&&await isBlocked(env,user.id,video.owner))return j({error:'Vídeo não encontrado'},404);if(!video||((!activeVideo(video)||(FEATURES.shortsOnly&&video.format!=='short'))&&!(method==='DELETE'&&!action&&video.owner===user.id)))return j({error:'Vídeo não encontrado'},404);
-if(method==='POST'&&['watch','dismiss','view','like','follow','comments'].includes(action)&&(await profileOf(env,user.id))?.status!=='active')return j({error:'Crie seu perfil para interagir.'},403);
+if(method==='POST'&&['watch','dismiss','view','playback','like','follow','comments'].includes(action)&&(await profileOf(env,user.id))?.status!=='active')return j({error:'Crie seu perfil para interagir.'},403);
 if((action==='watch'||action==='dismiss')&&method==='POST'){
  const profile=await profileOf(env,user.id);if(!profile?.personalized)return j({ok:true,recorded:false});
  const data=action==='watch'?await req.json():{};const duration=Number(data.duration),seconds=Number(data.seconds);
@@ -112,12 +144,27 @@ if((action==='watch'||action==='dismiss')&&method==='POST'){
  await env.DB.prepare('INSERT INTO watch_history(user_id,video_id,watched_seconds,completion,dismissed,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,video_id) DO UPDATE SET watched_seconds=MAX(watch_history.watched_seconds,excluded.watched_seconds),completion=MAX(watch_history.completion,excluded.completion),dismissed=MAX(watch_history.dismissed,excluded.dismissed),updated_at=excluded.updated_at').bind(user.id,id,action==='watch'?Math.min(duration,seconds):0,completion,action==='dismiss'?1:0,Date.now()).run();
  return j({ok:true,recorded:true});
 }
-if(action==='view'&&method==='POST'){if(!await rateAllow(env,user.id,'view',90,60))return rateDenied();if(video.owner===user.id)return j({ok:true,recorded:false});return j({ok:true,recorded:await viewOnce(env,user.id,id)});}
+if(action==='playback'&&method==='POST'){
+ if(video.owner===user.id)return j({token:null});
+ if(!await rateAllow(env,user.id,'playback',60,60))return rateDenied();
+ const token=crypto.randomUUID(),now=Date.now();
+ await env.DB.prepare('DELETE FROM playback_sessions WHERE issued_at<?').bind(now-10*60000).run();
+ await env.DB.prepare('INSERT INTO playback_sessions(viewer_id,video_id,token,issued_at) VALUES(?,?,?,?) ON CONFLICT(viewer_id,video_id) DO UPDATE SET token=excluded.token,issued_at=excluded.issued_at').bind(user.id,id,token,now).run();
+ return j({token,min_wait_ms:1600});
+}
+if(action==='view'&&method==='POST'){
+ if(!await rateAllow(env,user.id,'view',90,60))return rateDenied();if(video.owner===user.id)return j({ok:true,recorded:false});
+ const data=await req.json().catch(()=>null),token=data?.token;
+ if(typeof token!=='string'||!/^[a-f0-9-]{36}$/.test(token))return j({error:'Sessão de reprodução necessária.'},400);
+ const now=Date.now(),result=await env.DB.prepare('DELETE FROM playback_sessions WHERE viewer_id=? AND video_id=? AND token=? AND issued_at<=? AND issued_at>=?').bind(user.id,id,token,now-1600,now-10*60000).run();
+ if(!Number(result.meta?.changes??result.changes??0))return j({ok:true,recorded:false});
+ return j({ok:true,recorded:await viewOnce(env,user.id,id)});
+}
 if(action==='like'&&method==='POST'){if(!await rateAllow(env,user.id,'like',60,60))return rateDenied();const old=await env.DB.prepare('SELECT 1 FROM likes WHERE video_id=? AND user_id=?').bind(id,user.id).first();await (old?env.DB.prepare('DELETE FROM likes WHERE video_id=? AND user_id=?'):env.DB.prepare('INSERT OR IGNORE INTO likes VALUES(?,?)')).bind(id,user.id).run();if(!old)await notifySocial(env,video.owner,user.id,'like',id,'like:'+user.id+':'+id);return j({liked:!old});}
 if(action==='follow'&&method==='POST'){if(!await rateAllow(env,user.id,'follow',25,60))return rateDenied();if(video.owner===user.id)return j({error:'Este é seu próprio canal.'},400);const old=await env.DB.prepare('SELECT 1 FROM follows WHERE user_id=? AND creator_id=?').bind(user.id,video.owner).first();await (old?env.DB.prepare('DELETE FROM follows WHERE user_id=? AND creator_id=?'):env.DB.prepare('INSERT OR IGNORE INTO follows VALUES(?,?)')).bind(user.id,video.owner).run();if(!old)await notifySocial(env,video.owner,user.id,'follow',user.id,'follow:'+user.id);return j({followed:!old});}
 if(action==='comments'&&method==='GET'){const rows=await env.DB.prepare("SELECT c.id,COALESCE(p.display_name,c.author) AS author,c.body,c.created_at FROM comments c LEFT JOIN profiles p ON p.user_id=c.user_id WHERE c.video_id=? AND c.moderation_status='visible' AND p.status='active' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocker_id=c.user_id AND b.blocked_id=?)) ORDER BY c.created_at DESC LIMIT 100").bind(id,user.id,user.id).all();return j({comments:rows.results});}
 if(action==='comments'&&method==='POST'){if(!await rateAllow(env,user.id,'comment',12,60))return rateDenied();const body=safe((await req.json()).body).slice(0,500);if(!body)return j({error:'Escreva um comentário.'},400);const commentId=crypto.randomUUID();await env.DB.prepare('INSERT INTO comments(id,video_id,user_id,author,body,created_at) VALUES(?,?,?,?,?,?)').bind(commentId,id,user.id,(await profileOf(env,user.id))?.display_name||user.name,body,Date.now()).run();await notifySocial(env,video.owner,user.id,'comment',id,commentId);return j({ok:true});}
-if(!action&&method==='DELETE'){if(video.owner!==user.id)return j({error:'Sem permissão'},403);await env.DB.batch([env.DB.prepare('INSERT INTO upload_reservations(object_key,owner,bytes,created_at) VALUES(?,?,?,?) ON CONFLICT(object_key) DO NOTHING').bind('videos/'+id,user.id,video.bytes,Date.now()),env.DB.prepare('DELETE FROM video_view_windows WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM watch_history WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM likes WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM comments WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM videos WHERE id=?').bind(id)]);try{await env.BUCKET.delete('videos/'+id);await env.DB.prepare('DELETE FROM upload_reservations WHERE object_key=?').bind('videos/'+id).run();return j({ok:true});}catch(e){console.error('Video storage cleanup pending',id);return j({ok:true,cleanup_pending:true});}}
+if(!action&&method==='DELETE'){if(video.owner!==user.id)return j({error:'Sem permissão'},403);await env.DB.batch([env.DB.prepare('DELETE FROM saved_videos WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM playback_sessions WHERE video_id=?').bind(id),env.DB.prepare('INSERT INTO upload_reservations(object_key,owner,bytes,created_at) VALUES(?,?,?,?) ON CONFLICT(object_key) DO NOTHING').bind('videos/'+id,user.id,video.bytes,Date.now()),env.DB.prepare('DELETE FROM video_view_windows WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM watch_history WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM likes WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM comments WHERE video_id=?').bind(id),env.DB.prepare('DELETE FROM videos WHERE id=?').bind(id)]);try{await env.BUCKET.delete('videos/'+id);await env.DB.prepare('DELETE FROM upload_reservations WHERE object_key=?').bind('videos/'+id).run();return j({ok:true});}catch(e){console.error('Video storage cleanup pending',id);return j({ok:true,cleanup_pending:true});}}
 }
 return j({error:'Rota não encontrada'},404);
 }catch(e){console.error(e);return j({error:'Não foi possível concluir. Tente novamente.'},500);}

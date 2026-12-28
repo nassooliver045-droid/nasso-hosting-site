@@ -6,6 +6,7 @@ const privacySections={
  profile:'SELECT handle,display_name,bio,interests,personalized,dm_policy,created_at,status FROM profiles WHERE user_id=?',
  videos:'SELECT id,title,description,category,format,mime,bytes,created_at,views,moderation_status FROM videos WHERE owner=? ORDER BY created_at,id',
  comments:'SELECT id,video_id,body,created_at,moderation_status FROM comments WHERE user_id=? ORDER BY created_at,id',
+ saved:'SELECT video_id,saved_at FROM saved_videos WHERE user_id=? ORDER BY saved_at,video_id',
  likes:'SELECT video_id FROM likes WHERE user_id=? ORDER BY video_id',
  following:'SELECT p.handle FROM follows f JOIN profiles p ON p.user_id=f.creator_id WHERE f.user_id=? ORDER BY p.handle',
  history:'SELECT video_id,watched_seconds,completion,dismissed,updated_at FROM watch_history WHERE user_id=? ORDER BY updated_at,video_id',
