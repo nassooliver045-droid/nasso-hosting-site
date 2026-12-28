@@ -1,4 +1,4 @@
-const privacyExportSections=['profile','videos','comments','likes','saved','following','history','messages','blocks','reports','requests','creator_goals','creator_growth','creator_program','creator_program_reviews','beta_feedback','beta_activity','beta_first_feed','ads_campaigns','ads_events','finance_lab','mp_sandbox'];
+const privacyExportSections=['profile','videos','comments','likes','saved','push','following','history','messages','blocks','reports','requests','creator_goals','creator_growth','creator_program','creator_program_reviews','beta_feedback','beta_activity','beta_first_feed','ads_campaigns','ads_events','finance_lab','mp_sandbox'];
 function privacyCenter(){
  if(!me){signIn();return}
  let dialog=$('#accountPrivacy');if(!dialog){dialog=document.createElement('dialog');dialog.id='accountPrivacy';document.body.append(dialog)}

@@ -12,6 +12,7 @@ import {invitePages} from './invite-pages.mjs';
 import {createGrowthStore} from './growth-store.mjs';
 import {growthPages} from './growth-pages.mjs';
 import {landingSource} from './growth-policy.mjs';
+import {createPush} from './push.mjs';
 import {createBetaMonitor} from './beta-monitor.mjs';
 const origin=new URL(process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL).origin;
 const allowEmails=(process.env.VERTICE_BETA_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
@@ -27,8 +28,9 @@ const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BA
  if(r.rows[0].count===1)await pool.query("DELETE FROM auth_rate_limits WHERE window_start<$1",[Date.now()-86400000]);
  return r.rows[0].count<=8;
 }});
+let PUSH=null;try{PUSH=await createPush(pool,process.env.VERTICE_ADMIN_EMAIL)}catch(e){console.error('Push setup unavailable',e.name)}
 const monitor=createBetaMonitor({invited:new Set(allowEmails).size});
-const env={DB,BUCKET,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
+const env={DB,BUCKET,PUSH,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
  const r=await pool.query("SELECT COALESCE((SELECT SUM(bytes) FROM videos),0)+COALESCE((SELECT SUM(r.bytes) FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)),0) AS bytes");
  return {...monitor.snapshot(),invited:await invites.count(),storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
 }};

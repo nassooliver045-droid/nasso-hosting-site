@@ -13,7 +13,7 @@ function noticeStatement(env,to,actor,kind,target,dedupe=null){
 }
 async function notifySocial(env,to,actor,kind,target,dedupe=null){
  if(!to||to===actor||await isBlocked(env,to,actor))return;
- try{await noticeStatement(env,to,actor,kind,target,dedupe).run();}catch(e){console.error('Notification creation failed',String(e));}
+ try{const result=await noticeStatement(env,to,actor,kind,target,dedupe).run();if(Number(result.meta?.changes??result.changes??0)>0&&env.PUSH)void env.PUSH.send(to).catch(()=>{});}catch(e){console.error('Notification creation failed',String(e));}
 }
 async function dmPermission(env,from,to){
  if(!from||!to||from.user_id===to.user_id)return {allowed:false,reason:'Escolha outro perfil.'};
@@ -40,7 +40,7 @@ async function socialApi(req,env,user,u){
   await env.DB.prepare('UPDATE profiles SET dm_policy=? WHERE user_id=?').bind(data.dm_policy,user.id).run();return j({dm_policy:data.dm_policy});
  }
  if(path==='/api/social/notifications'&&method==='GET'){
-  const offset=Math.max(0,Math.min(10000,Number.parseInt(u.searchParams.get('offset'))||0));const rows=await env.DB.prepare("SELECT n.id,n.kind,n.target_id,n.created_at,n.read_at,p.handle,p.display_name,v.title AS video_title FROM notifications n LEFT JOIN profiles p ON p.user_id=n.actor_id LEFT JOIN videos v ON n.kind IN ('like','comment','moderation_video') AND v.id=n.target_id WHERE "+notificationFilters+' ORDER BY n.created_at DESC LIMIT 50 OFFSET ?').bind(user.id,offset).all();
+  const offset=Math.max(0,Math.min(10000,Number.parseInt(u.searchParams.get('offset'))||0));const rows=await env.DB.prepare("SELECT n.id,n.kind,n.target_id,n.created_at,n.read_at,p.handle,p.display_name,v.title AS video_title FROM notifications n LEFT JOIN profiles p ON p.user_id=n.actor_id LEFT JOIN videos v ON n.kind IN ('like','comment','reply','moderation_video') AND v.id=n.target_id WHERE "+notificationFilters+' ORDER BY n.created_at DESC LIMIT 50 OFFSET ?').bind(user.id,offset).all();
   return j({items:rows.results,...await socialSummary(env,user.id)});
  }
  if(path==='/api/social/notifications/read'&&method==='PUT'){
@@ -78,7 +78,7 @@ async function socialApi(req,env,user,u){
   const permission=await dmPermission(env,me,peer);if(!permission.allowed)return j({error:permission.reason},403);
   const data=await req.json(),body=safe(data.body);if(!body||body.length>1000)return j({error:'Escreva uma mensagem de até 1.000 caracteres.'},400);
   if(!await rateAllow(env,user.id,'dm_minute',20,60)||!await rateAllow(env,user.id,'dm_hour',150,3600))return rateDenied();
-  const id=crypto.randomUUID(),now=Date.now();await env.DB.batch([env.DB.prepare('INSERT INTO direct_messages(id,sender_id,recipient_id,body,created_at) VALUES(?,?,?,?,?)').bind(id,user.id,peer.user_id,body,now),noticeStatement(env,peer.user_id,user.id,'message',id,id)]);
+  const id=crypto.randomUUID(),now=Date.now();await env.DB.batch([env.DB.prepare('INSERT INTO direct_messages(id,sender_id,recipient_id,body,created_at) VALUES(?,?,?,?,?)').bind(id,user.id,peer.user_id,body,now),noticeStatement(env,peer.user_id,user.id,'message',id,id)]);if(env.PUSH)void env.PUSH.send(peer.user_id).catch(()=>{});
   return j({message:{id,own:true,body,created_at:now,read_at:null}},201);
  }
  return j({error:'Rota não encontrada.'},404);
