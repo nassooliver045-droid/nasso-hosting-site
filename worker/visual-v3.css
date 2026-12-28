@@ -36,3 +36,5 @@ dialog,.profile-card,.stat,.analytics-panel,.account-tile,.manage{background:var
 
 /* V5 still previews: bounded client-side frame extraction. */
 .thumb .preview-still{width:100%;height:100%;object-fit:cover;display:block}.short .preview-still{width:100%;height:100%;object-fit:cover;display:block}
+/* V6 social collections and studio additions */
+.v6-collections{margin-top:24px}.v6-collections h2{font-size:18px}.v6-playlist{border:1px solid var(--border,#303234);border-radius:12px;padding:12px;margin:10px 0}.v6-playlist summary{cursor:pointer;font-weight:700;padding:4px}.v6-playlist .row{margin:12px 0;flex-wrap:wrap}.v6-playlist select{max-width:100%;min-width:0}.v6-playlist .shorts{margin-top:10px}.v6-filters{display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px}.v6-caption{padding:16px}.v6-caption textarea{font-family:monospace;min-height:140px}.v6-schedule{margin-top:10px}.manage{flex-wrap:wrap}.cinema-extra .cinema-dismiss{margin-right:10px}

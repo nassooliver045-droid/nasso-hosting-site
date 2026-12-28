@@ -47,6 +47,8 @@ async function send(res,reply){
  res.writeHead(reply.status,{'referrer-policy':'same-origin','x-content-type-options':'nosniff',...outgoing});
  if(reply.body){try{await pipeline(Readable.fromWeb(reply.body),res)}catch(e){if(e.code!=='ERR_STREAM_PREMATURE_CLOSE'&&e.code!=='ECONNRESET')console.error('Response stream failed',e.name)}}else res.end();
 }
+let nextScheduledCheck=0,scheduledCheck=null;
+async function publishDue(){if(scheduledCheck)return scheduledCheck;if(Date.now()<nextScheduledCheck)return;nextScheduledCheck=Date.now()+15000;scheduledCheck=pool.query("UPDATE videos v SET moderation_status='published',created_at=v.scheduled_at WHERE v.moderation_status='scheduled' AND v.scheduled_at<=$1 AND EXISTS(SELECT 1 FROM profiles p WHERE p.user_id=v.owner AND p.status='active')",[Date.now()]).catch(e=>{nextScheduledCheck=0;console.error('Scheduled publication failed',e.name);}).finally(()=>{scheduledCheck=null});return scheduledCheck;}
 const server=http.createServer(async(req,res)=>{const releases=[];try{
  const url=new URL(req.url,origin);const started=Date.now();res.once('finish',()=>monitor.record({path:url.pathname,method:req.method,status:res.statusCode,elapsed:Date.now()-started}));if(url.origin!==origin)return await send(res,error(400,'Endereço inválido.'));
  if(url.pathname==='/healthz')return await send(res,new Response('ok'));
@@ -63,6 +65,7 @@ const server=http.createServer(async(req,res)=>{const releases=[];try{
   headers.set('oai-authenticated-user-id',account.id);headers.set('oai-authenticated-user-email',account.email);headers.set('oai-authenticated-user-full-name','Criador');
  }
  if(account&&method==='GET'){
+  if(path.startsWith('/api/'))await publishDue();
   const gate=/^\/api\/(?:videos\/[a-f0-9-]+\/media|admin\/media\/[a-f0-9-]+)$/.test(path)?mediaGate:path==='/api/videos'||path==='/api/search'?feedGate:null;
   if(gate){const release=gate.enter(account.id);if(!release)return await send(res,error(429,'Muitas solicitações simultâneas. Aguarde alguns segundos.',{'retry-after':'5'}));releases.push(release);}
  }

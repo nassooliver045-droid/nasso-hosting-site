@@ -7,7 +7,7 @@ const req=(authenticated)=>new Request('https://vertice.invalid/api/videos/'+id,
 assert.equal((await worker.fetch(req(false),fake)).status,401);
 const result=await worker.fetch(req(true),fake);assert.equal(result.status,200);
 assert(query.includes("v.moderation_status='published'")&&query.includes("p.status='active'")&&query.includes('NOT EXISTS(SELECT 1 FROM user_blocks'));
-assert.equal(args[2],id);assert.equal(args[3],'viewer');assert.equal(args[4],'viewer');
+assert.deepEqual(args,['viewer','viewer','viewer',id,'viewer','viewer']);
 const v=(await result.json()).video;assert.equal(v.id,id);assert.equal(v.moderation_reason,undefined);assert.deepEqual(v.hashtags,['teste']);
 fake.DB.prepare=()=>({bind:()=>({all:async()=>({results:[]})})});
 assert.equal((await worker.fetch(req(true),fake)).status,404);

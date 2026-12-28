@@ -40,7 +40,7 @@ async function socialApi(req,env,user,u){
   await env.DB.prepare('UPDATE profiles SET dm_policy=? WHERE user_id=?').bind(data.dm_policy,user.id).run();return j({dm_policy:data.dm_policy});
  }
  if(path==='/api/social/notifications'&&method==='GET'){
-  const offset=Math.max(0,Math.min(10000,Number.parseInt(u.searchParams.get('offset'))||0));const rows=await env.DB.prepare("SELECT n.id,n.kind,n.target_id,n.created_at,n.read_at,p.handle,p.display_name,v.title AS video_title FROM notifications n LEFT JOIN profiles p ON p.user_id=n.actor_id LEFT JOIN videos v ON n.kind IN ('like','comment','reply','moderation_video') AND v.id=n.target_id WHERE "+notificationFilters+' ORDER BY n.created_at DESC LIMIT 50 OFFSET ?').bind(user.id,offset).all();
+  const offset=Math.max(0,Math.min(10000,Number.parseInt(u.searchParams.get('offset'))||0));const mode=u.searchParams.get('filter'),extra=mode==='unread'?' AND n.read_at IS NULL':mode==='messages'?" AND n.kind='message'":mode==='interactions'?" AND n.kind IN ('like','comment','reply','follow')":'';const rows=await env.DB.prepare("SELECT n.id,n.kind,n.target_id,n.created_at,n.read_at,p.handle,p.display_name,v.title AS video_title FROM notifications n LEFT JOIN profiles p ON p.user_id=n.actor_id LEFT JOIN videos v ON n.kind IN ('like','comment','reply','moderation_video') AND v.id=n.target_id WHERE "+notificationFilters+extra+' ORDER BY n.created_at DESC LIMIT 50 OFFSET ?').bind(user.id,offset).all();
   return j({items:rows.results,...await socialSummary(env,user.id)});
  }
  if(path==='/api/social/notifications/read'&&method==='PUT'){
