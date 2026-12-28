@@ -15,9 +15,11 @@ import {landingSource} from './growth-policy.mjs';
 import {createPush} from './push.mjs';
 import {createBetaMonitor} from './beta-monitor.mjs';
 import {capacityGate,coalescePending,readLimitedBody} from './capacity.mjs';
+import {checkProbe,createMediaValidator} from './media-v14.mjs';
 const origin=new URL(process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL).origin;
 const allowEmails=(process.env.VERTICE_BETA_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
 if(!origin.startsWith('https://')||!allowEmails.length||!process.env.DATABASE_URL||!process.env.NEON_AUTH_BASE_URL||!process.env.VERTICE_BUCKET||!process.env.VERTICE_ADMIN_EMAIL||!allowEmails.includes(process.env.VERTICE_ADMIN_EMAIL.toLowerCase()))throw Error('Configure ambiente beta.');
+await checkProbe(); // Fail deployment health check rather than publishing unvalidated media.
 await migrate();
 const invites=createInviteStore(pool,allowEmails);
 const growth=createGrowthStore(pool);
@@ -37,9 +39,11 @@ const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BA
 let PUSH=null;try{PUSH=await createPush(pool,process.env.VERTICE_ADMIN_EMAIL)}catch(e){console.error('Push setup unavailable',e.name)}
 const monitor=createBetaMonitor({invited:new Set(allowEmails).size});
 const mediaGate=capacityGate(12,4),feedGate=capacityGate(6,2),uploadGate=capacityGate(2,1),pendingSessions=coalescePending(64);
-const env={DB,BUCKET,PUSH,MEDIA_DB_METADATA:true,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
+const validator=createMediaValidator(),adminGate=capacityGate(1,1);
+const env={DB,BUCKET,PUSH,V14_MEDIA_VALIDATE:validator.validate,MEDIA_DB_METADATA:true,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
  const r=await pool.query("SELECT COALESCE((SELECT SUM(bytes) FROM videos),0)+COALESCE((SELECT SUM(r.bytes) FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)),0) AS bytes");
- const memory=process.memoryUsage();return {...monitor.snapshot(),performance:monitor.performance(),memory:{rssMiB:Math.round(memory.rss/1048576),heapMiB:Math.round(memory.heapUsed/1048576)},capacity:{media:mediaGate.snapshot(),feed:feedGate.snapshot(),uploads:uploadGate.snapshot()},invited:await invites.count(),publicRegistration:await invites.publicOpen(),groupLimit:null,storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
+ const integrity=await pool.query("SELECT COUNT(*) AS pending,COALESCE(SUM(bytes),0) AS bytes,COUNT(*) FILTER (WHERE created_at<$1) AS stale FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)",[Date.now()-3600000]);
+ const memory=process.memoryUsage();return {version:'V14',validation:validator.snapshot(),integrity:integrity.rows[0],...monitor.snapshot(),performance:monitor.performance(),memory:{rssMiB:Math.round(memory.rss/1048576),heapMiB:Math.round(memory.heapUsed/1048576)},capacity:{media:mediaGate.snapshot(),feed:feedGate.snapshot(),uploads:uploadGate.snapshot()},invited:await invites.count(),publicRegistration:await invites.publicOpen(),groupLimit:null,storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
 }};
 const error=(status,message,extra={})=>Response.json({error:message},{status,headers:{'cache-control':'no-store',...extra}});
 async function send(res,reply){
@@ -51,7 +55,7 @@ let nextScheduledCheck=0,scheduledCheck=null;
 async function publishDue(){if(scheduledCheck)return scheduledCheck;if(Date.now()<nextScheduledCheck)return;nextScheduledCheck=Date.now()+15000;scheduledCheck=pool.query("UPDATE videos v SET moderation_status='published',created_at=v.scheduled_at WHERE v.moderation_status='scheduled' AND v.scheduled_at<=$1 AND EXISTS(SELECT 1 FROM profiles p WHERE p.user_id=v.owner AND p.status='active')",[Date.now()]).catch(e=>{nextScheduledCheck=0;console.error('Scheduled publication failed',e.name);}).finally(()=>{scheduledCheck=null});return scheduledCheck;}
 const server=http.createServer(async(req,res)=>{const releases=[];try{
  const url=new URL(req.url,origin);const started=Date.now();res.once('finish',()=>monitor.record({path:url.pathname,method:req.method,status:res.statusCode,elapsed:Date.now()-started}));res.once('close',()=>{if(!res.writableFinished)monitor.interrupted({path:url.pathname});});if(url.origin!==origin)return await send(res,error(400,'Endereço inválido.'));
- if(url.pathname==='/healthz')return await send(res,new Response('ok'));
+ if(url.pathname==='/healthz')return await send(res,new Response('ok',{headers:{'x-vertice-release':'V14','cache-control':'no-store'}}));
  const headers=new Headers(req.headers);for(const key of [...headers.keys()])if(key.startsWith('oai-authenticated-')||key==='oai-sites-authorization')headers.delete(key);
  const path=url.pathname,method=req.method,mutation=!['GET','HEAD','OPTIONS'].includes(method),authRoute=path.startsWith('/auth/'),asset=PUBLIC_ASSETS.has(path),legal=LEGAL.has(path),publicLaunch=path==='/conheca'||path==='/convite',adminInvite=path==='/admin/invites',growthRoute=path==='/feedback'||path==='/admin/acquisition';
  if(!['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(method))return await send(res,error(405,'Método indisponível.'));
@@ -62,6 +66,12 @@ const server=http.createServer(async(req,res)=>{const releases=[];try{
  if(!authRoute&&!asset&&!legal&&!publicLaunch){
   account=await pendingSessions(headers.get('cookie'),()=>auth.account(new Request(url,{method:'GET',headers})));
   if(!account)return await send(res,path.startsWith('/api/')?error(401,'Entre na sua conta.'):new Response(null,{status:303,headers:{location:path==='/'?'/conheca':'/auth/login'}}));
+  const administrative=path==='/admin'||path.startsWith('/admin/')||path.startsWith('/api/admin/');
+  if(administrative&&account.email!==process.env.VERTICE_ADMIN_EMAIL.toLowerCase())return await send(res,error(403,'Acesso restrito ao administrador.'));
+  if(administrative&&mutation){
+   if(headers.get('origin')!==origin)return await send(res,error(403,'Atualize a página administrativa e tente novamente.'));
+   const release=adminGate.enter(account.id);if(!release)return await send(res,error(429,'Outra operação administrativa está em andamento.',{'retry-after':'3'}));releases.push(release);
+  }
   headers.set('oai-authenticated-user-id',account.id);headers.set('oai-authenticated-user-email',account.email);headers.set('oai-authenticated-user-full-name','Criador');
  }
  if(account&&method==='GET'){
@@ -88,4 +98,4 @@ const server=http.createServer(async(req,res)=>{const releases=[];try{
  await send(res,reply);
  }catch(e){console.error('Request failed',e.name);if(!res.headersSent)await send(res,error(500,'Erro interno.'));else res.destroy()}finally{for(const release of releases)release()}});
 server.requestTimeout=120000;server.headersTimeout=15000;
-server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Vértice beta pronta'));
+server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Vértice beta pronta · V14'));
