@@ -122,3 +122,9 @@
 - Gravação opcional de câmera, microfone desligado por padrão, contagem regressiva de três segundos; vídeo WebM local, usuário precisa selecionar e publicar explicitamente. Permissões somente no app autenticado; cancelar/fechar/sair da página interrompe captura. Chrome/Edge com MediaRecorder e câmera física; outros navegadores têm fallback para importar arquivo.
 - Filtros adicionais, velocidade 0,5× a 2×, som opcional na prévia e texto incorporado com estilos, posição, tamanho e intervalo no tempo final. Exportação por MediaRecorder preserva limite de 3 minutos e 40 MB; edição em tempo real, possíveis diferenças de qualidade. Legendas opcionais WebVTT continuam separadas.
 - Reprodução prioriza somente o vídeo ativo, evita prévias concorrentes, carrega a capa pronta quando disponível, mostra buffer real e resolução de origem, busca posição ao confirmar em vez de solicitar a cada movimento. Estilos locais de legenda opcional (padrão, alto contraste, maior). Não há transcodificação adaptativa no servidor nem garantia de velocidade.
+
+## V12 — montagem local
+- Até seis clipes (120 MB cada, 240 MB somados); reordenação, recorte, volume individual e transições de corte, fade pelo preto e fade pelo branco.
+- Três templates originais com proporções 9:16, 1:1 e 16:9; enquadramento preserva o conteúdo. Resolução 360/540/720, não adaptativa.
+- Áudio próprio opcional de até 30 MB, início e volume ajustáveis; mistura com áudio dos clipes. Até oito textos com intervalos não sobrepostos, estilo e posição.
+- Prévia e exportação WebM em tempo real no navegador; tela cheia e parada. Projetos temporários, sem upload de fontes; saída selecionada no editor existente para publicação explícita. Limite de projeto 178 s, arquivo final 40 MB. Sem biblioteca de músicas ou processamento adicional no servidor.
