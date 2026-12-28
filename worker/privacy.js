@@ -28,7 +28,7 @@ const privacySections={
  beta_first_feed:'SELECT first_seen FROM beta_first_feed WHERE user_id=?',
  creator_program:'SELECT status,acknowledged,created_at,updated_at,review_note,reviewed_at FROM creator_program_enrollments WHERE user_id=?',
  creator_program_reviews:'SELECT status,reason,created_at FROM creator_program_reviews WHERE user_id=? ORDER BY created_at',
- creator_goals:'SELECT days,views_target,followers_target FROM creator_goals WHERE user_id=? ORDER BY days',
+ creator_goals:'SELECT days,views_target,followers_target,publications_target FROM creator_goals WHERE user_id=? ORDER BY days',
  creator_growth:'SELECT day,gained,lost FROM creator_follow_daily WHERE creator_id=? ORDER BY day',
  requests:'SELECT id,kind,status,created_at,updated_at FROM privacy_requests WHERE user_id=? ORDER BY created_at,id'
 };

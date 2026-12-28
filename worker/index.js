@@ -57,6 +57,8 @@ if(p==='/api/finance-lab'||p.startsWith('/api/finance-lab/')||p==='/api/admin/fi
 if(p==='/api/ads'||p.startsWith('/api/ads/')||p==='/api/admin/ads'||p.startsWith('/api/admin/ads/'))return await adsApi(req,env,user,u);
 if(p==='/api/studio/creator-program')return await creatorProgramApi(req,env,user);
 if(p.startsWith('/api/admin/creator-program'))return await creatorProgramAdmin(req,env,user,u);
+if(p==='/api/v10/community'&&method==='GET')return await v10Community(env,user);
+if(p==='/api/v10/achievements'&&method==='GET')return await v10CreatorAchievements(env,user);
 if(p==='/api/studio/analytics'&&method==='GET')return await creatorAnalytics(env,user,u);
 if(p==='/api/studio/goals'&&method==='PUT')return await saveCreatorGoals(req,env,user);
 if(p.startsWith('/api/admin/privacy'))return await privacyAdmin(req,env,user,u);

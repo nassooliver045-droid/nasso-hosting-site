@@ -110,3 +110,10 @@
 - Busca literal sem distinção de acentos portugueses, filtros e ordenação; aproximação de um erro em palavra única quando não há correspondência, em até 120 vídeos recentes. Resultados limitados, não exaustivos.
 - Subindo: média recente de até dois dias UTC comparada aos dias anteriores, com pelo menos três visualizações recentes. Não são visitantes únicos.
 - Retenção por marcos: maior progresso registrado, personalização ativa, exclui autor, mínimo de 10 contas distintas por agregado. Sem promessa de alcance ou pagamentos reais; mantém beta gratuita e apenas vídeos curtos.
+
+## V10 — comunidade
+- Desafio editorial semanal (segunda a domingo UTC), escolha do servidor, hashtag exata e vídeos públicos do período, seleção limitada a 200 candidatos e 60 cartões. Sem prêmios.
+- Ranking semanal de até 20 criadores visíveis, por visualizações registradas no período dos vídeos atualmente públicos, mínimo 3; não são pessoas únicas, empates compartilham posição, sem premiação nem prova de fraude.
+- Conquistas privadas recalculadas conforme vídeos publicados, seguidores ativos e visualizações acumuladas; não são títulos permanentes ou saldo.
+- Meta de publicações por 7/28 dias, preservadas as metas existentes. Exportação de privacidade inclui o novo campo.
+- Guia de próximos passos do Creator Program mantém critérios e pré-inscrição manual, sem pagamentos ou estimativa de receita por visualização.
