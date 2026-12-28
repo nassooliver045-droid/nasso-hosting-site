@@ -22,17 +22,22 @@ const invites=createInviteStore(pool,allowEmails);
 const growth=createGrowthStore(pool);
 const growthPage=growthPages(growth,process.env.VERTICE_ADMIN_EMAIL.toLowerCase());
 const launch=invitePages(invites,process.env.VERTICE_ADMIN_EMAIL.toLowerCase());
-const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BASE_URL,additionalAllowed:email=>invites.isAllowed(email),async rateLimit(email,action){
+const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BASE_URL,additionalAllowed:email=>invites.isAllowed(email),publicRegistration:()=>invites.publicOpen(),recordRegistration:email=>invites.recordRegistration(email),async rateLimit(email,action){
  const window=Math.floor(Date.now()/60000)*60000;
  const r=await pool.query("INSERT INTO auth_rate_limits(email,action,window_start,count) VALUES($1,$2,$3,1) ON CONFLICT(email,action,window_start) DO UPDATE SET count=auth_rate_limits.count+1 RETURNING count",[email,action,window]);
  if(r.rows[0].count===1)await pool.query("DELETE FROM auth_rate_limits WHERE window_start<$1",[Date.now()-86400000]);
- return r.rows[0].count<=8;
+ if(r.rows[0].count>8)return false;
+ if(['register','resend','forgot'].includes(action)){
+ const global=await pool.query("INSERT INTO auth_rate_limits(email,action,window_start,count) VALUES('__global_email__','dispatch',$1,1) ON CONFLICT(email,action,window_start) DO UPDATE SET count=auth_rate_limits.count+1 RETURNING count",[window]);
+ if(global.rows[0].count>30)return false;
+ }
+ return true;
 }});
 let PUSH=null;try{PUSH=await createPush(pool,process.env.VERTICE_ADMIN_EMAIL)}catch(e){console.error('Push setup unavailable',e.name)}
 const monitor=createBetaMonitor({invited:new Set(allowEmails).size});
 const env={DB,BUCKET,PUSH,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
  const r=await pool.query("SELECT COALESCE((SELECT SUM(bytes) FROM videos),0)+COALESCE((SELECT SUM(r.bytes) FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)),0) AS bytes");
- return {...monitor.snapshot(),invited:await invites.count(),storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
+ return {...monitor.snapshot(),invited:await invites.count(),publicRegistration:await invites.publicOpen(),groupLimit:null,storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
 }};
 let uploads=0;
 const error=(status,message,extra={})=>Response.json({error:message},{status,headers:{'cache-control':'no-store',...extra}});

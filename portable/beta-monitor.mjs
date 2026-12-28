@@ -1,5 +1,5 @@
 // Aggregate process counters only. No IPs, user identifiers, cookies or request bodies.
-export function createBetaMonitor({clock=Date.now,groupLimit=20,invited=0}={}){
+export function createBetaMonitor({clock=Date.now,groupLimit=null,invited=0}={}){
  const startedAt=clock();let requests=0,errors=0,feedLoads=0,blocked=0,uploadSuccess=0,latencyTotal=0;
  return {
   record({path,method,status,elapsed}){
