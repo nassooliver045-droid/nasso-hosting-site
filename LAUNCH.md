@@ -117,3 +117,8 @@
 - Conquistas privadas recalculadas conforme vídeos publicados, seguidores ativos e visualizações acumuladas; não são títulos permanentes ou saldo.
 - Meta de publicações por 7/28 dias, preservadas as metas existentes. Exportação de privacidade inclui o novo campo.
 - Guia de próximos passos do Creator Program mantém critérios e pré-inscrição manual, sem pagamentos ou estimativa de receita por visualização.
+
+## V11 — editor local e reprodução
+- Gravação opcional de câmera, microfone desligado por padrão, contagem regressiva de três segundos; vídeo WebM local, usuário precisa selecionar e publicar explicitamente. Permissões somente no app autenticado; cancelar/fechar/sair da página interrompe captura. Chrome/Edge com MediaRecorder e câmera física; outros navegadores têm fallback para importar arquivo.
+- Filtros adicionais, velocidade 0,5× a 2×, som opcional na prévia e texto incorporado com estilos, posição, tamanho e intervalo no tempo final. Exportação por MediaRecorder preserva limite de 3 minutos e 40 MB; edição em tempo real, possíveis diferenças de qualidade. Legendas opcionais WebVTT continuam separadas.
+- Reprodução prioriza somente o vídeo ativo, evita prévias concorrentes, carrega a capa pronta quando disponível, mostra buffer real e resolução de origem, busca posição ao confirmar em vez de solicitar a cada movimento. Estilos locais de legenda opcional (padrão, alto contraste, maior). Não há transcodificação adaptativa no servidor nem garantia de velocidade.

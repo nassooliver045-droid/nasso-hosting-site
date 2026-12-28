@@ -1,5 +1,5 @@
 // Shared, pure editor validation and WebM duration metadata repair.
-const EDIT_FILTERS={normal:'none',warm:'sepia(0.28) saturate(1.25)',cool:'saturate(0.85) hue-rotate(12deg)',mono:'grayscale(1)',vivid:'saturate(1.4) contrast(1.08)'};
+const EDIT_FILTERS={normal:'none',warm:'sepia(0.28) saturate(1.25)',cool:'saturate(0.85) hue-rotate(12deg)',mono:'grayscale(1)',vivid:'saturate(1.4) contrast(1.08)',soft:'contrast(.90) saturate(.85) brightness(1.08)',cinema:'contrast(1.18) saturate(.82)',gold:'sepia(.18) saturate(1.18) brightness(1.06)',night:'brightness(.86) contrast(1.16) saturate(.80)'};
 function editPlan(duration,start,end,cover,filter,text){
  const d=Number(duration),a=Number(start),b=Number(end),c=Number(cover);
  if(!Number.isFinite(d)||d<=0||![a,b,c].every(Number.isFinite)||a<0||b>d+.01||b-a<.25||b-a>180.01||c<a||c>b)throw Error('Ajuste o recorte e a capa para um trecho de até 3 minutos.');
@@ -9,7 +9,7 @@ function editPlan(duration,start,end,cover,filter,text){
 // Aim below the upload cap with headroom for variable bitrate and container overhead.
 function exportBitrate(seconds,compress=false,quality='auto'){
  const duration=Math.max(.25,Number(seconds)||180),budget=Math.floor(28*1024*1024*8/duration)-96000;
- const cap=quality==='360'?450000:quality==='540'?800000:quality==='720'?1300000:compress?850000:1300000;
+ const cap=quality==='360'?450000:quality==='540'?900000:quality==='720'?1800000:compress?850000:1300000;
  return Math.max(200000,Math.min(cap,budget));
 }
 function exportDimensions(width,height,quality='auto'){
@@ -41,3 +41,26 @@ function repairWebmDuration(data,seconds){
  // MediaRecorder's streaming WebM does not depend on seek tables.
  const body=joinBytes([...contents,d]);return joinBytes([bytes.slice(0,seg.at+seg.idLen),Uint8Array.of(0xff),...prefix,bytes.slice(info.at,info.at+info.idLen),ebmlSize(body.length),body,bytes.slice(info.end,seg.end)]);
 }
+
+// V11: all edit timing is expressed on the original source except overlay in/out, which is on the final timeline.
+const V11_SPEEDS=[.5,.75,1,1.25,1.5,2];
+const V11_STYLES={outline:{fill:'#ffffff',stroke:'#111111',box:false},yellow:{fill:'#ffe652',stroke:'#111111',box:false},boxed:{fill:'#ffffff',stroke:'#111111',box:true},light:{fill:'#16191d',stroke:'#ffffff',box:true}};
+function v11EditPlan(base,settings={}){
+ const speed=Number(settings.speed??1);if(!V11_SPEEDS.includes(speed))throw Error('Velocidade inválida.');
+ const outputDuration=(base.end-base.start)/speed;
+ if(!Number.isFinite(outputDuration)||outputDuration<.25||outputDuration>180.01)throw Error('Ajuste o recorte ou a velocidade: o vídeo final deve ter até 3 minutos.');
+ const position=['top','center','bottom'].includes(settings.position)?settings.position:'bottom';
+ const size=['small','medium','large'].includes(settings.size)?settings.size:'medium';
+ const style=Object.hasOwn(V11_STYLES,settings.style)?settings.style:'outline';
+ const from=Number(settings.from??0),to=settings.to==null||settings.to===''?outputDuration:Number(settings.to);
+ if(base.text&&(!Number.isFinite(from)||!Number.isFinite(to)||from<0||to<=from||to>outputDuration+.01))throw Error('O intervalo do texto precisa estar dentro do vídeo final.');
+ return {...base,speed,outputDuration,cover:base.cover/speed,position,size,style,textFrom:base.text?from:0,textTo:base.text?Math.min(to,outputDuration):outputDuration,render:base.render||speed!==1};
+}
+function v11TextVisible(plan,currentTime){const time=(currentTime-plan.start)/(plan.speed||1);return !!plan.text&&time>=plan.textFrom-.015&&time<=plan.textTo+.015;}
+function v11BufferedRatio(ranges,duration,current){
+ if(!ranges||!Number.isFinite(duration)||duration<=0)return 0;
+ for(let i=0;i<ranges.length;i++)if(current>=ranges.start(i)-.15&&current<=ranges.end(i)+.15)return Math.max(0,Math.min(1,ranges.end(i)/duration));
+ return 0;
+}
+
+function v11CaptionStyle(value){return ['normal','contrast','large'].includes(value)?value:'normal';}

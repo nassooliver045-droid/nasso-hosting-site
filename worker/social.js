@@ -83,9 +83,9 @@ async function socialApi(req,env,user,u){
  }
  return j({error:'Rota não encontrada.'},404);
 }
-function pageResponse(html){
+function pageResponse(html,allowCapture=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response(html.replace('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'nonce-"+nonce+"'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'"}});
+ return new Response(html.replace('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':allowCapture?'camera=(self), microphone=(self), geolocation=()':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'nonce-"+nonce+"'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'"}});
 }
 async function viewOnce(env,userId,id){
  const window=Math.floor(Date.now()/86400000)*86400000;
