@@ -14,6 +14,7 @@ import {growthPages} from './growth-pages.mjs';
 import {landingSource} from './growth-policy.mjs';
 import {createPush} from './push.mjs';
 import {createBetaMonitor} from './beta-monitor.mjs';
+import {capacityGate,coalescePending,readLimitedBody} from './capacity.mjs';
 const origin=new URL(process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL).origin;
 const allowEmails=(process.env.VERTICE_BETA_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
 if(!origin.startsWith('https://')||!allowEmails.length||!process.env.DATABASE_URL||!process.env.NEON_AUTH_BASE_URL||!process.env.VERTICE_BUCKET||!process.env.VERTICE_ADMIN_EMAIL||!allowEmails.includes(process.env.VERTICE_ADMIN_EMAIL.toLowerCase()))throw Error('Configure ambiente beta.');
@@ -35,18 +36,18 @@ const auth=createNeonBridge({origin,allowEmails,baseUrl:process.env.NEON_AUTH_BA
 }});
 let PUSH=null;try{PUSH=await createPush(pool,process.env.VERTICE_ADMIN_EMAIL)}catch(e){console.error('Push setup unavailable',e.name)}
 const monitor=createBetaMonitor({invited:new Set(allowEmails).size});
-const env={DB,BUCKET,PUSH,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
+const mediaGate=capacityGate(12,4),feedGate=capacityGate(6,2),uploadGate=capacityGate(2,1),pendingSessions=coalescePending(64);
+const env={DB,BUCKET,PUSH,MEDIA_DB_METADATA:true,MP_SANDBOX:{enabled:process.env.VERTICE_MP_TEST_ENABLED,token:process.env.VERTICE_MP_TEST_TOKEN,seller_id:process.env.VERTICE_MP_TEST_SELLER_ID,buyer_email:process.env.VERTICE_MP_TEST_BUYER_EMAIL},VERTICE_ADMIN_EMAIL:process.env.VERTICE_ADMIN_EMAIL,async BETA_STATUS(){
  const r=await pool.query("SELECT COALESCE((SELECT SUM(bytes) FROM videos),0)+COALESCE((SELECT SUM(r.bytes) FROM upload_reservations r WHERE NOT EXISTS(SELECT 1 FROM videos v WHERE 'videos/'||v.id=r.object_key)),0) AS bytes");
- return {...monitor.snapshot(),invited:await invites.count(),publicRegistration:await invites.publicOpen(),groupLimit:null,storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
+ return {...monitor.snapshot(),capacity:{media:mediaGate.snapshot(),feed:feedGate.snapshot(),uploads:uploadGate.snapshot()},invited:await invites.count(),publicRegistration:await invites.publicOpen(),groupLimit:null,storageBytes:Number(r.rows[0].bytes),storageLimit:3000000000};
 }};
-let uploads=0;
 const error=(status,message,extra={})=>Response.json({error:message},{status,headers:{'cache-control':'no-store',...extra}});
 async function send(res,reply){
  const outgoing=Object.fromEntries(reply.headers);const cookies=reply.headers.getSetCookie();if(cookies.length)outgoing['set-cookie']=cookies;
  res.writeHead(reply.status,{'referrer-policy':'same-origin','x-content-type-options':'nosniff',...outgoing});
  if(reply.body){try{await pipeline(Readable.fromWeb(reply.body),res)}catch(e){if(e.code!=='ERR_STREAM_PREMATURE_CLOSE'&&e.code!=='ECONNRESET')console.error('Response stream failed',e.name)}}else res.end();
 }
-const server=http.createServer(async(req,res)=>{let reserved=false;try{
+const server=http.createServer(async(req,res)=>{const releases=[];try{
  const url=new URL(req.url,origin);const started=Date.now();res.once('finish',()=>monitor.record({path:url.pathname,method:req.method,status:res.statusCode,elapsed:Date.now()-started}));if(url.origin!==origin)return await send(res,error(400,'Endereço inválido.'));
  if(url.pathname==='/healthz')return await send(res,new Response('ok'));
  const headers=new Headers(req.headers);for(const key of [...headers.keys()])if(key.startsWith('oai-authenticated-')||key==='oai-sites-authorization')headers.delete(key);
@@ -57,9 +58,13 @@ const server=http.createServer(async(req,res)=>{let reserved=false;try{
  // Check the verified session before accepting uploads or other request bodies.
  let account=null;
  if(!authRoute&&!asset&&!legal&&!publicLaunch){
-  account=await auth.account(new Request(url,{method:'GET',headers}));
+  account=await pendingSessions(headers.get('cookie'),()=>auth.account(new Request(url,{method:'GET',headers})));
   if(!account)return await send(res,path.startsWith('/api/')?error(401,'Entre na sua conta.'):new Response(null,{status:303,headers:{location:path==='/'?'/conheca':'/auth/login'}}));
   headers.set('oai-authenticated-user-id',account.id);headers.set('oai-authenticated-user-email',account.email);headers.set('oai-authenticated-user-full-name','Criador');
+ }
+ if(account&&method==='GET'){
+  const gate=/^\/api\/(?:videos\/[a-f0-9-]+\/media|admin\/media\/[a-f0-9-]+)$/.test(path)?mediaGate:path==='/api/videos'||path==='/api/search'?feedGate:null;
+  if(gate){const release=gate.enter(account.id);if(!release)return await send(res,error(429,'Muitas solicitações simultâneas. Aguarde alguns segundos.',{'retry-after':'5'}));releases.push(release);}
  }
  if(mutation&&!authRoute)headers.set('origin',origin);
  if((asset||legal)&&mutation)return await send(res,error(405,'Método indisponível.'));
@@ -69,17 +74,15 @@ const server=http.createServer(async(req,res)=>{let reserved=false;try{
   if(length!==null&&(!/^\d+$/.test(length)||Number(length)>limit))return await send(res,error(413,'Arquivo ou solicitação grande demais.'));
   if(path==='/api/upload'){
    if(!account||method!=='PUT')return await send(res,error(405,'Método indisponível.'));
-   if(uploads>=2)return await send(res,error(429,'Há outros envios em andamento. Tente novamente em instantes.',{'retry-after':'15'}));
-   uploads++;reserved=true;
+   const release=uploadGate.enter(account.id);if(!release){res.setHeader('connection','close');return await send(res,error(429,'Há outros envios em andamento. Tente novamente em instantes.',{'retry-after':'15'}));}releases.push(release);
   }
-  let n=0;const chunks=[];for await(const c of req.iterator({destroyOnReturn:false})){n+=c.length;if(n>limit){res.setHeader('connection','close');return await send(res,error(413,'Arquivo ou solicitação grande demais.'));}chunks.push(c)}
-  init.body=Buffer.concat(chunks);
+  try{init.body=await readLimitedBody(req.iterator({destroyOnReturn:false}),limit,length===null?null:Number(length));}catch(e){if(e.status){res.setHeader('connection','close');return await send(res,error(e.status,e.message));}throw e;}
  }
  if(method==='HEAD'&&asset)init.method='GET';
  const request=new Request(url,init),reply=authRoute?await auth.handle(request):(publicLaunch||adminInvite)?await launch(request,account):growthRoute?await growthPage(request,account):await worker.fetch(request,env);
  if(method==='GET'&&reply.status===200){try{if(path==='/conheca')await growth.landing(landingSource(url,headers.get('referer')));else if(path==='/api/videos'&&account)await growth.activity(account.id);}catch(e){console.error('Beta analytics failed',e.name);}}
  if(method==='HEAD'){await reply.body?.cancel();return await send(res,new Response(null,{status:reply.status,headers:reply.headers}));}
  await send(res,reply);
- }catch(e){console.error('Request failed',e.name);if(!res.headersSent)await send(res,error(500,'Erro interno.'));else res.destroy()}finally{if(reserved)uploads--}});
+ }catch(e){console.error('Request failed',e.name);if(!res.headersSent)await send(res,error(500,'Erro interno.'));else res.destroy()}finally{for(const release of releases)release()}});
 server.requestTimeout=120000;server.headersTimeout=15000;
 server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Vértice beta pronta'));

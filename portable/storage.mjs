@@ -19,6 +19,6 @@ export const BUCKET={
   try{await s3.send(new PutObjectCommand({...obj,Body:Buffer.from(bytes),ContentType:o.httpMetadata.contentType}))}catch(e){try{await this.delete(k)}catch{}throw e}
  },
  async head(k){try{const r=await s3.send(new HeadObjectCommand(key(k)));return {size:r.ContentLength,writeHttpMetadata(h){h.set('content-type',r.ContentType||'application/octet-stream')}}}catch(e){if(missing(e))return null;throw e}},
- async get(k,{range}){try{const r=await s3.send(new GetObjectCommand({...key(k),Range:'bytes='+range.offset+'-'+(range.offset+range.length-1)}));return {body:r.Body.transformToWebStream()}}catch(e){if(missing(e))return null;throw e}},
+ async get(k,{range,expectedSize}){try{const r=await s3.send(new GetObjectCommand({...key(k),Range:'bytes='+range.offset+'-'+(range.offset+range.length-1)}));if(expectedSize!==undefined&&((r.ContentLength!==undefined&&r.ContentLength!==range.length)||(r.ContentRange!==undefined&&r.ContentRange!=='bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+expectedSize))){r.Body?.destroy?.();throw Error('Storage range mismatch');}return {body:r.Body.transformToWebStream()}}catch(e){if(missing(e))return null;throw e}},
  async delete(k){await s3.send(new DeleteObjectCommand(key(k)));await pool.query('DELETE FROM upload_reservations WHERE object_key=$1',[k])}
 };

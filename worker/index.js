@@ -129,8 +129,9 @@ if(p.startsWith('/api/creators/')&&method==='GET'){
 }
 const match=p.match(/^\/api\/videos\/([a-f0-9-]+)(?:\/(media|like|comments|view|playback|follow|watch|dismiss))?$/);
 if(match&&!match[2]&&method==='GET'){if(!user)return j({error:'Entre na sua conta.'},401);const [video]=await getVideos(env,user,null,false,null,1,match[1]);return video?j({video}):j({error:'Vídeo não encontrado.'},404);}
-if(match&&match[2]==='media'&&method==='GET'){
- const video=await getReviewVideo(env,match[1]);if(!activeVideo(video)||(FEATURES.shortsOnly&&video.format!=='short')||await isBlocked(env,user?.id,video.owner))return j({error:'Vídeo não encontrado'},404);return await serveVideo(req,env,match[1]);
+if(match&&match[2]==='media'&&['GET','HEAD'].includes(method)){
+ if(!user)return j({error:'Entre na sua conta.'},401);
+ const video=await getReviewVideo(env,match[1]);if(!activeVideo(video)||(FEATURES.shortsOnly&&video.format!=='short')||await isBlocked(env,user?.id,video.owner))return j({error:'Vídeo não encontrado'},404);return await serveVideo(req,env,match[1],video);
 }
 if(!user)return j({error:'Entre na sua conta para continuar.'},401);
 if(method!=='GET'&&method!=='DELETE'&&(await profileOf(env,user.id))?.status==='suspended')return j({error:'Sua conta está suspensa.'},403);

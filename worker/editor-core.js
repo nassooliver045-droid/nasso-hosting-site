@@ -7,9 +7,16 @@ function editPlan(duration,start,end,cover,filter,text){
  return {start:a,end:Math.min(b,d),cover:Math.max(0,Math.min(c-a,b-a-.05)),filter:effect,text:caption,render:a>.01||b<d-.01||effect!=='normal'||!!caption};
 }
 // Aim below the upload cap with headroom for variable bitrate and container overhead.
-function exportBitrate(seconds,compress=false){
+function exportBitrate(seconds,compress=false,quality='auto'){
  const duration=Math.max(.25,Number(seconds)||180),budget=Math.floor(28*1024*1024*8/duration)-96000;
- return Math.max(300000,Math.min(compress?850000:1300000,budget));
+ const cap=quality==='360'?450000:quality==='540'?800000:quality==='720'?1300000:compress?850000:1300000;
+ return Math.max(200000,Math.min(cap,budget));
+}
+function exportDimensions(width,height,quality='auto'){
+ const shortEdge=quality==='360'?360:quality==='540'?540:720;
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<2||height<2)throw Error('Resolução inválida.');
+ const scale=Math.min(1,shortEdge/Math.min(width,height),(shortEdge*16/9)/Math.max(width,height),Math.sqrt((shortEdge*shortEdge*16/9)/(width*height)));
+ return {width:Math.max(2,Math.floor(width*scale/2)*2),height:Math.max(2,Math.floor(height*scale/2)*2)};
 }
 function coverAt(value,duration){const n=value===null||value===undefined||value==='' ? .1 : Number(value);return Number.isFinite(n)&&n>=0?Math.min(n,Math.max(0,(Number.isFinite(duration)?duration:180)-.05)):.1;}
 function ebmlRead(bytes,at,id=false){

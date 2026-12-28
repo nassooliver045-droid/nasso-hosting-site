@@ -4,11 +4,29 @@ const activeVideo=(v)=>v&&v.moderation_status==='published'&&v.owner_status==='a
 const adminPage=(data,total,offset)=>({items:data,total,offset,limit:50});
 const audit=(env,user,type,id,action,reason)=>env.DB.prepare('INSERT INTO moderation_audit(id,admin_id,target_type,target_id,action,reason,created_at) VALUES(?,?,?,?,?,?,?)').bind(crypto.randomUUID(),user.id,type,id,action,reason,Date.now());
 async function getReviewVideo(env,id){return await env.DB.prepare("SELECT v.*,p.status AS owner_status FROM videos v LEFT JOIN profiles p ON p.user_id=v.owner WHERE v.id=?").bind(id).first();}
-async function serveVideo(req,env,id){
- const head=await env.BUCKET.head('videos/'+id);if(!head)return j({error:'Vídeo não encontrado'},404);
- const range=req.headers.get('range');let start=0,end=head.size-1,partial=false;
- if(range){const m=range.match(/^bytes=(\d*)-(\d*)$/);if(!m||(!m[1]&&!m[2]))return new Response(null,{status:416,headers:{'content-range':'bytes */'+head.size}});if(m[1]){start=Number(m[1]);end=m[2]?Math.min(Number(m[2]),end):end;}else start=Math.max(0,head.size-Number(m[2]));if(start>end||start>=head.size)return new Response(null,{status:416,headers:{'content-range':'bytes */'+head.size}});partial=true;}
- const obj=await env.BUCKET.get('videos/'+id,{range:{offset:start,length:end-start+1}});if(!obj)return j({error:'Vídeo não encontrado'},404);const headers=new Headers();head.writeHttpMetadata(headers);headers.set('accept-ranges','bytes');headers.set('content-length',String(end-start+1));headers.set('cache-control','private, no-store');headers.set('x-content-type-options','nosniff');if(partial)headers.set('content-range','bytes '+start+'-'+end+'/'+head.size);return new Response(obj.body,{status:partial?206:200,headers});
+// One byte range only; validate numeric bounds before opening storage.
+function mediaRange(range,size){
+ if(!Number.isSafeInteger(size)||size<=0)return null;
+ if(!range)return {start:0,end:size-1,partial:false};
+ const m=range.match(/^bytes=(\d*)-(\d*)$/);if(!m||(!m[1]&&!m[2]))return null;
+ const a=m[1]?Number(m[1]):null,b=m[2]?Number(m[2]):null;
+ if(a!==null&&!Number.isSafeInteger(a)||b!==null&&!Number.isSafeInteger(b))return null;
+ if(a===null&&b===0)return null;
+ const start=a===null?Math.max(0,size-b):a,end=a===null||b===null?size-1:Math.min(b,size-1);
+ return start<0||start>=size||start>end?null:{start,end,partial:true};
+}
+async function serveVideo(req,env,id,video=null){
+ // In the portable adapter, validated immutable upload size/mime are in the
+ // video row already loaded for access control. Avoid a second S3 HEAD per range.
+ const recorded=req.method!=='HEAD'&&env.MEDIA_DB_METADATA&&video&&Number.isSafeInteger(Number(video.bytes))&&Number(video.bytes)>0&&['video/mp4','video/webm','video/quicktime'].includes(video.mime);
+ const head=recorded?{size:Number(video.bytes),writeHttpMetadata(h){h.set('content-type',video.mime)}}:await env.BUCKET.head('videos/'+id);
+ if(!head)return j({error:'Vídeo não encontrado'},404);
+ const r=mediaRange(req.headers.get('range'),head.size);if(!r)return new Response(null,{status:416,headers:{'content-range':'bytes */'+head.size,'accept-ranges':'bytes','cache-control':'private, no-store'}});
+ const {start,end,partial}=r,length=end-start+1;
+ const headers=new Headers();head.writeHttpMetadata(headers);headers.set('accept-ranges','bytes');headers.set('content-length',String(length));headers.set('cache-control','private, no-store');headers.set('x-content-type-options','nosniff');if(partial)headers.set('content-range','bytes '+start+'-'+end+'/'+head.size);
+ if(req.method==='HEAD')return new Response(null,{status:partial?206:200,headers});
+ const obj=await env.BUCKET.get('videos/'+id,{range:{offset:start,length},...(recorded?{expectedSize:head.size}:{})});if(!obj)return j({error:'Vídeo não encontrado'},404);
+ return new Response(obj.body,{status:partial?206:200,headers});
 }
 async function reportCreate(req,env,user){
  if(!user)return j({error:'Entre em sua conta para denunciar.'},401);
@@ -59,7 +77,7 @@ async function adminApi(req,env,user,u){
   if(section==='audit'){from='moderation_audit a';select='a.id,a.target_type,a.target_id,a.action,a.reason,a.created_at';order='a.created_at DESC';if(q){where.push('(a.reason LIKE ? OR a.target_id=?)');args.push('%'+q+'%',q)}}
   const filter=where.length?' WHERE '+where.join(' AND '):'';const total=await env.DB.prepare('SELECT COUNT(*) AS n FROM '+from+filter).bind(...args).first();const rows=await env.DB.prepare('SELECT '+select+' FROM '+from+filter+' ORDER BY '+order+' LIMIT 50 OFFSET ?').bind(...args,offset).all();return j(adminPage(rows.results,total.n,offset));
  }
- const media=p.match(/^\/api\/admin\/media\/([a-f0-9-]+)$/);if(media&&method==='GET')return serveVideo(req,env,media[1]);
+ const media=p.match(/^\/api\/admin\/media\/([a-f0-9-]+)$/);if(media&&['GET','HEAD'].includes(method)){const video=await getReviewVideo(env,media[1]);if(!video)return j({error:'Vídeo não encontrado'},404);return serveVideo(req,env,media[1],video);}
  const target=p.match(/^\/api\/admin\/(users|videos|comments|reports)\/([^/]+)$/);
  if(target&&method==='PUT'){
   const type=target[1],id=decodeURIComponent(target[2]),data=await req.json(),status=safe(data.status),reason=safe(data.reason).slice(0,500);

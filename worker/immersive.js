@@ -78,12 +78,13 @@ function openImmersive(id){
   const player=document.createElement('video');player.src='/api/videos/'+v.id+'/media';player.preload='metadata';player.playsInline=true;player.muted=s.muted;player.setAttribute('aria-label','Vídeo: '+v.title);player.disablePictureInPicture=true;slide.replaceChildren(player);
   const play=document.createElement('button');play.className='cinema-play';play.innerHTML=ci('play');play.setAttribute('aria-label','Reproduzir vídeo');slide.append(play);s.player=player;
   const buffering=document.createElement('div');buffering.className='cinema-buffer hidden';buffering.setAttribute('role','status');buffering.innerHTML='<span class="cinema-spinner" aria-hidden="true"></span><span>Carregando vídeo…</span>';slide.append(buffering);
-  let bufferTimer,cleaned=false;
-  const hideBuffer=()=>{clearTimeout(bufferTimer);buffering.classList.add('hidden')};
-  const showBuffer=()=>{clearTimeout(bufferTimer);bufferTimer=setTimeout(()=>{if(!cleaned&&s.player===player&&!player.paused)buffering.classList.remove('hidden')},350)};
+  let bufferTimer,slowTimer,cleaned=false;
+  const hideBuffer=()=>{clearTimeout(bufferTimer);clearTimeout(slowTimer);slowTimer=null;buffering.classList.add('hidden')};
+  function retryOverlay(message){if(cleaned||s.player!==player||s.dead)return;hideBuffer();slide.querySelector('.cinema-error')?.remove();const at=Number.isFinite(player.currentTime)?player.currentTime:0;const error=document.createElement('div');error.className='cinema-error';error.innerHTML='<div><strong>'+esc(message)+'</strong><p class="notice">Tente retomar deste ponto ou deslize para o próximo vídeo.</p><button class="ghost">Tentar novamente</button></div>';error.querySelector('button').onclick=()=>{if(cleaned)return;error.remove();player.addEventListener('loadedmetadata',()=>{if(!cleaned&&at>0&&Number.isFinite(player.duration))player.currentTime=Math.min(at,Math.max(0,player.duration-.1));},{once:true});player.src='/api/videos/'+v.id+'/media';player.load();player.play().catch(()=>{});};slide.append(error);}
+  const showBuffer=()=>{clearTimeout(bufferTimer);bufferTimer=setTimeout(()=>{if(!cleaned&&s.player===player&&!player.paused)buffering.classList.remove('hidden')},350);if(!slowTimer)slowTimer=setTimeout(()=>{if(!cleaned&&s.player===player&&!player.paused&&player.readyState<3)retryOverlay('A conexão está demorando para carregar o vídeo.');else slowTimer=null;},12000)};
   s.cleanPlayer=()=>{cleaned=true;hideBuffer()};
   for(const event of ['waiting','stalled','seeking','loadstart'])player.addEventListener(event,showBuffer);
-  for(const event of ['playing','canplay','pause','error','ended'])player.addEventListener(event,hideBuffer);
+  for(const event of ['playing','canplay','pause','error','ended'])player.addEventListener(event,hideBuffer);player.addEventListener('playing',()=>slide.querySelector('.cinema-error')?.remove());
   let counted=false,countInFlight=false,attempts=0,lastSent=0,token=null,readyAt=0,tokenTimer=0;
   const cleanBuffer=s.cleanPlayer;s.cleanPlayer=()=>{cleanBuffer();clearTimeout(tokenTimer);};
   if(profile?.status==='active'&&v.owner!==me?.id){
@@ -98,7 +99,7 @@ function openImmersive(id){
   player.addEventListener('pause',()=>{record(true);if(s.player===player)setPlayButton()});
   player.addEventListener('play',()=>{slide.querySelector('.cinema-end')?.remove();if(s.player===player)setPlayButton()});
   player.addEventListener('ended',()=>{record(true);if(s.player===player){if(s.auto&&i<pool.length-1)move(i+1);else{setPlayButton();if(i===pool.length-1){const end=document.createElement('div');end.className='cinema-end';end.innerHTML='<span>Você chegou ao fim deste feed.</span><button class="ghost">Voltar ao início</button>';end.querySelector('button').onclick=()=>$('#watchDialog').close();slide.querySelector('.cinema-end')?.remove();slide.append(end)}}}});
-  player.addEventListener('error',()=>{if(s.player!==player||s.dead)return;const error=document.createElement('div');error.className='cinema-error';error.innerHTML='<div><strong>Não foi possível reproduzir este vídeo.</strong><p class="notice">Deslize para assistir ao próximo ou tente novamente.</p><button class="ghost">Tentar novamente</button></div>';error.querySelector('button').onclick=()=>{slide.querySelector('.cinema-error')?.remove();player.src='/api/videos/'+v.id+'/media';player.load();player.play().catch(()=>{})};slide.append(error);});
+  player.addEventListener('error',()=>retryOverlay('Não foi possível reproduzir este vídeo.'));
   let pointer=null;player.addEventListener('pointerdown',e=>{pointer=[e.clientX,e.clientY]});player.addEventListener('click',e=>{if(pointer&&Math.abs(e.clientY-pointer[1])+Math.abs(e.clientX-pointer[0])>12)return;playToggle()});play.onclick=playToggle;
   player.play().catch(()=>setPlayButton());setPlayButton();
  }
