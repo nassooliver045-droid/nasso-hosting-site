@@ -82,7 +82,8 @@ async function adminApi(req,env,user,u){
   const growth={day,week,active_today:activeToday.n,active_week:activeWeek.n,first_feed:firstFeed.n,landing_loads:landing.n,views_week:weekViews.n,saves:saves.n,returning_week:returning.n};
   const beta=env.BETA_STATUS?await env.BETA_STATUS():null;
   const review=await env.DB.prepare("SELECT COUNT(*) AS pending,COALESCE(SUM(CASE WHEN "+V14_PRIORITY_SQL+" THEN 1 ELSE 0 END),0) AS priority,COALESCE(SUM(CASE WHEN created_at<? THEN 1 ELSE 0 END),0) AS overdue,MIN(created_at) AS oldest FROM reports WHERE status='open'").bind(Date.now()-24*3600000).first();
-  return j({users,videos,comments:comments.total,likes:likes.total,reports,activity:activity.results,days,beta,growth,review});
+  const founders=await env.DB.prepare("SELECT COUNT(*) AS n FROM founder_members f JOIN profiles p ON p.user_id=f.user_id WHERE p.status='active'").first();
+  return j({users,videos,comments:comments.total,likes:likes.total,reports,activity:activity.results,days,beta,growth,review,founders:founders.n});
  }
  const list=p.match(/^\/api\/admin\/(users|videos|comments|reports|audit)$/);
  if(list&&method==='GET'){

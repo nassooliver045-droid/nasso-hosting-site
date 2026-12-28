@@ -1,6 +1,6 @@
 // Browser-controlled Fetch Metadata provides an additional check for older same-origin forms.
 export const MAX_UPLOAD=40*1024*1024;
-export const PUBLIC_ASSETS=new Set(['/manifest.webmanifest','/icon-192.png','/icon-512.png','/sw.js']);
+export const PUBLIC_ASSETS=new Set(['/manifest.webmanifest','/icon-192.png','/icon-512.png','/sw.js','/illustrations.jpg']);
 export const LEGAL=new Set(['/termos','/privacidade','/comunidade']);
 export function trustedMutation(headers,origin){
  const source=headers.get('origin'),site=headers.get('sec-fetch-site'),referer=headers.get('referer');

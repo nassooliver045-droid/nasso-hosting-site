@@ -1,4 +1,5 @@
 const privacySections={
+ founder_membership:'SELECT joined_at FROM founder_members WHERE user_id=?',
  saved_collections:'SELECT id,title,created_at FROM saved_collections WHERE owner=? ORDER BY created_at',
  saved_collection_items:'SELECT collection_id,video_id,created_at FROM saved_collection_items WHERE owner=? ORDER BY created_at',
  upload_receipts:'SELECT request_id,video_id,created_at FROM upload_receipts WHERE owner=? ORDER BY created_at',
