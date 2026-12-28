@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import worker from '../dist/server/index.js';
+const id='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+let query,args;
+const fake={DB:{prepare(sql){query=sql;return {bind(...a){args=a;return {all:async()=>({results:sql.includes("v.id=?")?[{id,title:'Teste',description:'#teste',display_author:'Criador',format:'short',moderation_reason:'privado'}]:[]})}}}}}};
+const req=(authenticated)=>new Request('https://vertice.invalid/api/videos/'+id,{headers:authenticated?{'oai-authenticated-user-id':'viewer'}:{}});
+assert.equal((await worker.fetch(req(false),fake)).status,401);
+const result=await worker.fetch(req(true),fake);assert.equal(result.status,200);
+assert(query.includes("v.moderation_status='published'")&&query.includes("p.status='active'")&&query.includes('NOT EXISTS(SELECT 1 FROM user_blocks'));
+assert.equal(args[2],id);assert.equal(args[3],'viewer');assert.equal(args[4],'viewer');
+const v=(await result.json()).video;assert.equal(v.id,id);assert.equal(v.moderation_reason,undefined);assert.deepEqual(v.hashtags,['teste']);
+fake.DB.prepare=()=>({bind:()=>({all:async()=>({results:[]})})});
+assert.equal((await worker.fetch(req(true),fake)).status,404);
+const html=await (await worker.fetch(new Request('https://vertice.invalid/'),{})).text();
+assert(html.includes('feedCards')&&html.includes('visualizações no período')&&html.includes('Economia de dados')&&!html.includes('__VISUAL_V3_CSS__'));
+const script=html.match(/<script[^>]*>([\s\S]*?)<\/script>/)?.[1];assert(script);new Function(script);
+console.log('PASS: protected video direct link, SQL visibility/block filters, missing video, V3 build and browser script syntax.');

@@ -19,11 +19,12 @@ function videoDuration(buffer,mime){
 }
 const profileOf=(env,id)=>id?env.DB.prepare('SELECT * FROM profiles WHERE user_id=?').bind(id).first():Promise.resolve(null);
 function clientProfile(p){return p?{handle:p.handle,display_name:p.display_name,bio:p.bio,interests:JSON.parse(p.interests),personalized:!!p.personalized,created_at:p.created_at,status:p.status,moderation_reason:p.moderation_reason,dm_policy:p.dm_policy}:null;}
-async function getVideos(env,user,owner,includeModerated=false,savedBy=null,limit=200){
+async function getVideos(env,user,owner,includeModerated=false,savedBy=null,limit=200,videoId=null){
  const filters=[];const args=[user?.id||'',user?.id||''];
  if(!includeModerated){filters.push("v.moderation_status='published'");filters.push("p.status='active'");}
  if(FEATURES.shortsOnly)filters.push("v.format='short'");
  if(owner){filters.push('v.owner=?');args.push(owner);}
+ if(videoId){filters.push('v.id=?');args.push(videoId);}
  if(savedBy){filters.push('EXISTS(SELECT 1 FROM saved_videos s WHERE s.video_id=v.id AND s.user_id=?)');args.push(savedBy);}
  if(user&&!includeModerated){filters.push('NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=v.owner) OR (b.blocker_id=v.owner AND b.blocked_id=?))');args.push(user.id,user.id);}
  const query='SELECT v.*, COALESCE(p.display_name,v.author) AS display_author,p.handle AS handle,(SELECT COUNT(*) FROM likes l JOIN profiles lp ON lp.user_id=l.user_id WHERE l.video_id=v.id AND lp.status=\'active\') AS likes,(SELECT COUNT(*) FROM comments c LEFT JOIN profiles cp ON cp.user_id=c.user_id WHERE c.video_id=v.id AND c.moderation_status=\'visible\' AND cp.status=\'active\' AND (c.parent_id IS NULL OR EXISTS(SELECT 1 FROM comments cr JOIN profiles rp ON rp.user_id=cr.user_id WHERE cr.id=c.parent_id AND cr.moderation_status=\'visible\' AND rp.status=\'active\'))) AS comments, EXISTS(SELECT 1 FROM likes l WHERE l.video_id=v.id AND l.user_id=?) AS liked, EXISTS(SELECT 1 FROM follows f WHERE f.creator_id=v.owner AND f.user_id=?) AS followed FROM videos v LEFT JOIN profiles p ON p.user_id=v.owner '+(filters.length?'WHERE '+filters.join(' AND ')+' ':'')+'ORDER BY v.created_at DESC LIMIT '+Math.min(600,Math.max(1,Number(limit)||200));
@@ -127,6 +128,7 @@ if(p.startsWith('/api/creators/')&&method==='GET'){
  return j({profile:{handle:profile.handle,display_name:profile.display_name,bio:profile.bio},videos,followers:followers.n,followed:!!followed,stats});
 }
 const match=p.match(/^\/api\/videos\/([a-f0-9-]+)(?:\/(media|like|comments|view|playback|follow|watch|dismiss))?$/);
+if(match&&!match[2]&&method==='GET'){if(!user)return j({error:'Entre na sua conta.'},401);const [video]=await getVideos(env,user,null,false,null,1,match[1]);return video?j({video}):j({error:'Vídeo não encontrado.'},404);}
 if(match&&match[2]==='media'&&method==='GET'){
  const video=await getReviewVideo(env,match[1]);if(!activeVideo(video)||(FEATURES.shortsOnly&&video.format!=='short')||await isBlocked(env,user?.id,video.owner))return j({error:'Vídeo não encontrado'},404);return await serveVideo(req,env,match[1]);
 }
