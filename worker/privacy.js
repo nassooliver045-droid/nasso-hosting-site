@@ -1,4 +1,5 @@
 const privacySections={
+ avatar:'SELECT jpeg_base64,updated_at FROM profile_avatars WHERE user_id=?',
  playlists:'SELECT id,title,created_at FROM creator_playlists WHERE owner=? ORDER BY created_at',
  playlist_items:'SELECT i.playlist_id,i.video_id,i.created_at FROM playlist_items i JOIN creator_playlists p ON p.id=i.playlist_id WHERE p.owner=? ORDER BY i.created_at',
  reposts:'SELECT video_id,created_at FROM video_reposts WHERE user_id=? ORDER BY created_at',
@@ -8,7 +9,7 @@ const privacySections={
  ads_campaigns:"SELECT id,title,summary,details,category,budget_cents,status,review_note,created_at,updated_at FROM ads_campaigns WHERE owner_id=? ORDER BY created_at,id",
  ads_events:"SELECT campaign_id,day,event FROM ads_events WHERE user_id=? ORDER BY day,campaign_id,event",
  profile:'SELECT handle,display_name,bio,interests,personalized,dm_policy,created_at,status FROM profiles WHERE user_id=?',
- videos:'SELECT id,title,description,category,format,mime,bytes,created_at,views,moderation_status,scheduled_at,reply_comment_id FROM videos WHERE owner=? ORDER BY created_at,id',
+ videos:'SELECT id,title,description,category,format,mime,bytes,created_at,views,moderation_status,scheduled_at,reply_comment_id,pin_slot,comments_open,pinned_comment_id FROM videos WHERE owner=? ORDER BY created_at,id',
  comments:'SELECT id,video_id,parent_id,body,created_at,moderation_status FROM comments WHERE user_id=? ORDER BY created_at,id',
  push:'SELECT updated_at FROM push_installations WHERE user_id=? ORDER BY updated_at',
  saved:'SELECT video_id,saved_at FROM saved_videos WHERE user_id=? ORDER BY saved_at,video_id',
