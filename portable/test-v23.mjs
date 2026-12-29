@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const code=fs.readFileSync('worker/timeline-v12-core.js','utf8')+'\nexport {v12Plan,v12Fit};';
+const {v12Plan,v12Fit}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const clip={id:'a',duration:10,from:0,to:3,volume:1,size:100};
+const plan=extra=>v12Plan([{...clip,...extra}],[],{template:'vertical'});
+assert.equal(plan({}).segments[0].framing,'contain');
+assert.equal(plan({framing:'blur',mirror:true}).segments[0].mirror,true);assert.equal(plan({framing:'blur'}).segments[0].framing,'blur');
+assert.throws(()=>plan({framing:'wrong'}));const fit=v12Fit(1920,1080,540,960,'cover');assert.equal(fit.height,960);assert(fit.x<0);assert.equal(fit.width+2*fit.x,540);
+const ui=fs.readFileSync('worker/timeline-v12-ui.js','utf8'),local=fs.readFileSync('worker/local-v13-ui.js','utf8');assert(ui.includes("ctx.scale(-1,1)")&&ui.includes("segment.framing==='blur'"));assert(local.includes("mirror:c.mirror===true")&&local.includes("framing:c.framing"));
+console.log('PASS V23: original default, crop geometry, blur/mirror plan validation, local persistence and render integration.');

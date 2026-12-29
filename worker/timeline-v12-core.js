@@ -15,7 +15,8 @@ function v12Plan(clips,cues,options={}){
  const segments=clips.map((clip,index)=>{
   const duration=Number(clip.duration),from=Number(clip.from),to=Number(clip.to),volume=Number(clip.volume),size=Number(clip.size);
   if(![duration,from,to,volume,size].every(Number.isFinite)||duration<=0||from<0||to>duration+.001||to-from<.25||volume<0||volume>1||size<0||size>120*1024*1024)throw Error('Revise o recorte e o volume do clipe '+(index+1)+'.');
-  const length=Math.min(to,duration)-from,segment={id:clip.id,from,to:Math.min(to,duration),volume,length,start:total,end:total+length,index};
+  const framing=clip.framing??'contain';if(!['contain','cover','blur'].includes(framing))throw Error('Enquadramento inválido.');
+  const length=Math.min(to,duration)-from,segment={framing,mirror:clip.mirror===true,id:clip.id,from,to:Math.min(to,duration),volume,length,start:total,end:total+length,index};
   total+=length;bytes+=size;return segment;
  });
  if(total>V12_MAX_SECONDS+.001)throw Error('A montagem deve ter até 178 segundos para reservar margem de exportação.');
@@ -42,8 +43,8 @@ function v12Fade(plan,segment,time){
  return Math.max(0,segment.index>0?1-local/edge:0,segment.index<plan.segments.length-1?1-(length-local)/edge:0);
 }
 function v12TextAt(plan,t){return plan.texts.find(c=>t>=c.from&&t<c.to)||null;}
-function v12Fit(sw,sh,dw,dh){
+function v12Fit(sw,sh,dw,dh,mode='contain'){
  if(![sw,sh,dw,dh].every(n=>Number.isFinite(n)&&n>0))return null;
- const scale=Math.min(dw/sw,dh/sh),width=sw*scale,height=sh*scale;
+ const scale=(mode==='cover'?Math.max:Math.min)(dw/sw,dh/sh),width=sw*scale,height=sh*scale;
  return {x:(dw-width)/2,y:(dh-height)/2,width,height};
 }

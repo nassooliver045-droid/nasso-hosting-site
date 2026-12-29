@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+const code=fs.readFileSync('worker/social.js','utf8')+'\nfunction j(body,status=200){return {body,status}};async function profileOf(){return {status:"active"}};export {socialApi};';
+const {socialApi}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const db=new DatabaseSync(':memory:');
+db.exec("CREATE TABLE notifications(id TEXT PRIMARY KEY,user_id TEXT,actor_id TEXT,kind TEXT,target_id TEXT,dedupe_key TEXT,created_at BIGINT,read_at BIGINT);CREATE TABLE profiles(user_id TEXT,handle TEXT,display_name TEXT);CREATE TABLE videos(id TEXT,title TEXT);CREATE TABLE user_blocks(blocker_id TEXT,blocked_id TEXT);CREATE TABLE direct_messages(recipient_id TEXT,sender_id TEXT,read_at BIGINT);");
+db.exec(fs.readFileSync('postgres/0029_notification_pagination.sql','utf8'));
+const uuid=i=>String(i).padStart(8,'0')+'-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const stmt=db.prepare('INSERT INTO notifications VALUES(?,?,?,?,?,?,?,?)');
+for(let i=0;i<55;i++)stmt.run(uuid(i),'owner','peer',i===0?'moderation_report':'mention','v',null,100,null);
+stmt.run(uuid(56),'other','peer','mention','v',null,100,null);stmt.run(uuid(57),'owner','blocked','mention','v',null,100,null);db.exec("INSERT INTO user_blocks VALUES('owner','blocked')");
+const env={DB:{prepare(sql){return{bind(...a){const st=db.prepare(sql);return{all:async()=>({results:st.all(...a)}),first:async()=>st.get(...a),run:async()=>st.run(...a)}}}}}};
+async function fetch(q='',user={id:'owner'}){const req=new Request('https://test.invalid/api/social/notifications'+q);return socialApi(req,env,user,new URL(req.url));}
+assert.equal((await fetch('',null)).status,401);
+let first=(await fetch()).body;assert.equal(first.items.length,50);assert(first.more);assert.equal(first.notifications,55);assert.equal(first.items[0].id,uuid(54));
+stmt.run(uuid(58),'owner','peer','mention','v',null,101,null);
+const second=(await fetch('?'+new URLSearchParams(first.next))).body;assert.equal(second.items.length,5);assert.equal(second.more,false);assert.equal(new Set([...first.items,...second.items].map(x=>x.id)).size,55);assert(!second.items.some(x=>x.id===uuid(58)));
+assert.equal((await fetch('?filter=moderation')).body.items.length,1);
+assert.equal((await fetch('?before=oops&before_id=bad')).status,400);
+console.log('PASS V22: stable cursor at identical timestamps and new insertion, owner and block filters, moderation and malformed cursor.');

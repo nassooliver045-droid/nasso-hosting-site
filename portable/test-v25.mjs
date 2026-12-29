@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+const code=fs.readFileSync('worker/commercial-v16.js','utf8')+'\nexport {v25Pipeline,V16_COMMERCIAL_MODE};';
+const {v25Pipeline,V16_COMMERCIAL_MODE}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const db=new DatabaseSync(':memory:');db.exec("CREATE TABLE creator_program_enrollments(user_id TEXT,status TEXT,updated_at BIGINT);CREATE TABLE profiles(user_id TEXT,status TEXT);INSERT INTO profiles VALUES('a','active'),('b','suspended'),('c','active');INSERT INTO creator_program_enrollments VALUES('a','approved_pilot',0),('b','approved_pilot',0),('c','pending',0),('d','withdrawn',0),('e','declined',0),('f','approved_pilot',0),('g','pending',999999999);");
+const env={DB:{prepare(sql){return{bind(...a){return {first:async()=>db.prepare(sql).get(...a)}}}}}};
+const p=await v25Pipeline(env,1000000000);assert.deepEqual([p.enrolled,p.pending,p.pending_7d,p.approved_active,p.approved_inactive,p.declined,p.withdrawn],[7,2,1,1,2,1,1]);assert.equal(p.real_payouts,false);assert.equal(V16_COMMERCIAL_MODE.real_billing,false);
+const html=fs.readFileSync('worker/commercial-v16.html','utf8');new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);assert(html.includes('Fila de criadores'));
+console.log('PASS V25: aggregate pipeline, old review queue, missing/suspended profiles, financial gates unchanged and UI syntax.');

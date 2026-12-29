@@ -25,7 +25,7 @@ async function v13Local(kind,action,value=null,owner=v13Owner(),expected=null){
 function v13StorageError(e){return e?.name==='QuotaExceededError'?'Espaço insuficiente no navegador. Exclua um projeto local ou libere espaço.':e?.message||'Não foi possível salvar neste navegador.';}
 function v13ProjectMessage(text){tn('v13ProjectStatus').textContent=text;}
 function v13ProjectSnapshot(p){
- const clip=c=>({file:c.file,name:c.name,duration:c.duration,from:c.from,to:c.to,volume:c.volume});
+ const clip=c=>({file:c.file,name:c.name,duration:c.duration,from:c.from,to:c.to,volume:c.volume,framing:c.framing||'contain',mirror:c.mirror===true});
  return {clips:p.clips.map(clip),audio:p.audio?{file:p.audio.file,name:p.audio.name,duration:p.audio.duration,offset:p.audio.offset,volume:p.audio.volume}:null,cues:p.cues.map(c=>({text:c.text,from:c.from,to:c.to,position:c.position,style:c.style})),template:tn('v12Template').value,transition:tn('v12Transition').value,quality:tn('v12Quality').value};
 }
 function v13SavedProjectValid(record){
@@ -48,7 +48,7 @@ async function v13RestoreProject(){
   if(!v13SavedProjectValid(record))return v13ProjectMessage('O projeto local é incompatível. Você pode excluí-lo e criar outro.');
   if((p.clips.length||p.audio)&&!confirm('Substituir a montagem aberta pela montagem salva?'))return;
   const prior=p.clips,priorAudio=p.audio,urls=[];
-  const make=(c,kind)=>{const file=c.file,url=URL.createObjectURL(file);urls.push(url);const num=(n,d)=>Number.isFinite(n)?n:d;return {id:crypto.randomUUID(),file,url,name:String(c.name||file.name||kind).slice(0,160),duration:c.duration,size:file.size,from:num(c.from,0),to:num(c.to,Math.min(c.duration,178)),offset:num(c.offset,0),volume:num(c.volume,1)};};
+  const make=(c,kind)=>{const file=c.file,url=URL.createObjectURL(file);urls.push(url);const num=(n,d)=>Number.isFinite(n)?n:d;return {id:crypto.randomUUID(),file,url,name:String(c.name||file.name||kind).slice(0,160),duration:c.duration,size:file.size,from:num(c.from,0),to:num(c.to,Math.min(c.duration,178)),offset:num(c.offset,0),volume:num(c.volume,1),framing:['contain','cover','blur'].includes(c.framing)?c.framing:'contain',mirror:c.mirror===true};};
   try{const clips=record.clips.map(c=>make(c,'Clipe')),audio=record.audio?make(record.audio,'Áudio'):null;
    p.clips=clips;p.audio=audio;p.cues=record.cues.map(c=>({id:crypto.randomUUID(),text:String(c.text||'').slice(0,100),from:Number.isFinite(c.from)?c.from:0,to:Number.isFinite(c.to)?c.to:1,position:['top','center','bottom'].includes(c.position)?c.position:'bottom',style:['outline','yellow','boxed','light'].includes(c.style)?c.style:'outline'}));
    tn('v12Template').value=Object.hasOwn(V12_TEMPLATES,record.template)?record.template:'vertical';tn('v12Transition').value=['cut','black','white'].includes(record.transition)?record.transition:'cut';tn('v12Quality').value=['360','540','720'].includes(record.quality)?record.quality:'540';

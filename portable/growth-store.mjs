@@ -1,16 +1,18 @@
 import {utcDay,feedbackInput} from './growth-policy.mjs';
 export function createGrowthStore(pool){
- const seen=new Set();let cachedDay='';
+ const seen=new Set(),pending=new Map();let cachedDay='',prunedDay='';
  async function landing(source){await pool.query('INSERT INTO beta_landing_daily(day,source,loads) VALUES($1,$2,1) ON CONFLICT(day,source) DO UPDATE SET loads=beta_landing_daily.loads+1',[utcDay(),source]);}
  async function activity(id){
-  const day=utcDay();if(day!==cachedDay){seen.clear();cachedDay=day;}if(seen.has(id))return;
-  // Persist only authenticated feed activity once per account/day. No IPs or public visitor identifiers.
-  const c=await pool.connect();try{await c.query('BEGIN');
+  const now=Date.now(),day=utcDay(now),key=day+':'+id;
+  if(day!==cachedDay){seen.clear();cachedDay=day;}if(seen.has(id))return;
+  if(pending.has(key))return pending.get(key);
+  const task=(async()=>{const c=await pool.connect();try{await c.query('BEGIN');
    await c.query('INSERT INTO beta_active_daily(user_id,day) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,day]);
-   await c.query('INSERT INTO beta_first_feed(user_id,first_seen) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,Date.now()]);
-   await c.query("DELETE FROM beta_active_daily WHERE day<$1",[utcDay(Date.now()-30*86400000)]);
-   await c.query('COMMIT');seen.add(id);
+   await c.query('INSERT INTO beta_first_feed(user_id,first_seen) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,now]);
+   await c.query('COMMIT');if(day===cachedDay){seen.add(id);if(seen.size>4096)seen.delete(seen.values().next().value);}
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+  if(prunedDay!==day){prunedDay=day;try{await pool.query("DELETE FROM beta_active_daily WHERE day<$1",[utcDay(now-30*86400000)])}catch(e){prunedDay='';console.error('Feed analytics cleanup failed',e.name)}}
+  })().finally(()=>pending.delete(key));pending.set(key,task);return task;
  }
  async function feedback(id,category,body){
   const f=feedbackInput(category,body);if(!f)return {ok:false,message:'Escolha uma categoria e escreva de 10 a 1000 caracteres.'};

@@ -121,7 +121,7 @@ function pumpPreviews(epoch){
   timer=setTimeout(fail,10000);v.preload='auto';v.src=raw.split('#')[0];
  }
 }
-function v13LowMemory(){return (navigator.deviceMemory&&navigator.deviceMemory<=4)||matchMedia('(max-width:720px)').matches;}
+function v13LowMemory(){return (navigator.deviceMemory&&navigator.deviceMemory<=4)||matchMedia('(max-width:720px)').matches||navigator.connection?.effectiveType==='3g';}
 function loadVisiblePreviews(){stopPreviewLoading();if(document.hidden||$('#watchDialog').open||$('#uploadDialog').open)return;const epoch=previewEpoch,previews=[...document.querySelectorAll('video[data-preview-src]')];if(previewEconomy||navigator.connection?.saveData||['slow-2g','2g'].includes(navigator.connection?.effectiveType))return;
  if(!window.IntersectionObserver){previews.slice(0,v13LowMemory()?1:2).forEach(v=>previewQueue.add(v));pumpPreviews(epoch);return;}
  previewObserver=new IntersectionObserver(entries=>{if(epoch!==previewEpoch)return;for(const entry of entries){const v=entry.target;if(entry.isIntersecting&&v.dataset.previewSrc){if(!previewActive.has(v))previewQueue.add(v);}else{previewQueue.delete(v);previewActive.get(v)?.();}}pumpPreviews(epoch)},{rootMargin:v13LowMemory()?'0px':'60px'});previews.forEach(v=>previewObserver.observe(v));

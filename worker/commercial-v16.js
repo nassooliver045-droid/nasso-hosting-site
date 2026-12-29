@@ -27,19 +27,25 @@ function v16RiskFlags(row){
  if(windows>=20&&viewers>=1&&windows/viewers>=8)flags.push('Muitos registros por conta');
  return {...row,windows,viewers,peak,own,flags};
 }
+// Administrative queue indicators only; never used to grant payment access.
+async function v25Pipeline(env,now=Date.now()){
+ const r=await env.DB.prepare("SELECT COUNT(*) AS enrolled,COUNT(*) FILTER(WHERE e.status='pending') AS pending,COUNT(*) FILTER(WHERE e.status='pending' AND e.updated_at<=?) AS pending_7d,COUNT(*) FILTER(WHERE e.status='approved_pilot' AND p.status='active') AS approved_active,COUNT(*) FILTER(WHERE e.status='approved_pilot' AND (p.status IS NULL OR p.status<>'active')) AS approved_inactive,COUNT(*) FILTER(WHERE e.status='declined') AS declined,COUNT(*) FILTER(WHERE e.status='withdrawn') AS withdrawn FROM creator_program_enrollments e LEFT JOIN profiles p ON p.user_id=e.user_id").bind(now-7*86400000).first();
+ const counts=Object.fromEntries(['enrolled','pending','pending_7d','approved_active','approved_inactive','declined','withdrawn'].map(k=>[k,Number(r[k]||0)]));
+ return {...counts,as_of:now,real_payouts:false};
+}
 async function v16CommercialSnapshot(env){
  const day=Math.floor(Date.now()/86400000)*86400000;
- const [journal,operations,risk,integrity]=await Promise.all([
+ const [journal,operations,risk,integrity,pipeline]=await Promise.all([
   env.DB.prepare('SELECT '+V16_FIELDS+' FROM commercial_test_journal ORDER BY created_at DESC,id LIMIT 1001').all(),
   env.DB.prepare("SELECT (SELECT COUNT(*) FROM creator_program_enrollments WHERE status='pending') AS pending_creators,(SELECT COUNT(*) FROM creator_program_enrollments WHERE status='approved_pilot') AS approved_creators,(SELECT COUNT(*) FROM ads_campaigns) AS test_campaigns,(SELECT COUNT(*) FROM ads_campaigns WHERE status='approved_test') AS approved_campaigns,(SELECT COUNT(*) FROM ads_events WHERE event='impression') AS test_impressions,(SELECT COUNT(*) FROM ads_events WHERE event='click') AS test_clicks,(SELECT COUNT(*) FROM finance_lab_scenarios) AS lab_scenarios,(SELECT COUNT(*) FROM mp_sandbox_orders) AS sandbox_orders").first(),
   env.DB.prepare(`WITH viewer_counts AS (SELECT v.owner,w.viewer_id,COUNT(*) AS n FROM video_view_windows w JOIN videos v ON v.id=w.video_id JOIN creator_program_enrollments e ON e.user_id=v.owner AND e.status IN ('pending','approved_pilot') WHERE v.format='short' AND v.moderation_status='published' AND w.window_start>=? AND w.window_start<=? GROUP BY v.owner,w.viewer_id)
  SELECT p.handle,e.status,SUM(c.n) AS windows,COUNT(*) AS viewers,MAX(c.n) AS peak,SUM(CASE WHEN c.viewer_id=c.owner THEN c.n ELSE 0 END) AS own
  FROM viewer_counts c JOIN profiles p ON p.user_id=c.owner AND p.status='active' JOIN creator_program_enrollments e ON e.user_id=c.owner GROUP BY p.handle,e.status ORDER BY SUM(c.n) DESC LIMIT 50`).bind(day-86400000,day).all(),
-  env.DB.prepare("SELECT COUNT(*) AS examined,COALESCE(SUM(CASE WHEN v.views<>COALESCE(d.n,0) THEN 1 ELSE 0 END),0) AS differences FROM videos v LEFT JOIN (SELECT video_id,SUM(views) n FROM video_daily_views GROUP BY video_id) d ON d.video_id=v.id WHERE v.format='short'").first()
+  env.DB.prepare("SELECT COUNT(*) AS examined,COALESCE(SUM(CASE WHEN v.views<>COALESCE(d.n,0) THEN 1 ELSE 0 END),0) AS differences FROM videos v LEFT JOIN (SELECT video_id,SUM(views) n FROM video_daily_views GROUP BY video_id) d ON d.video_id=v.id WHERE v.format='short'").first(),v25Pipeline(env)
  ]);
  const rows=journal.results.slice(0,1000),report=v16Reconcile(rows,journal.results.length>1000);
  const risks=risk.results.map(v16RiskFlags);
- return {...V16_COMMERCIAL_MODE,operations,report,integrity,risks,window:'Dia UTC atual e anterior; amostra de até 50 criadores com registros; alertas para revisão humana, não prova de fraude ou legitimidade comercial.',items:rows};
+ return {...V16_COMMERCIAL_MODE,operations,report,integrity,risks,pipeline,window:'Dia UTC atual e anterior; amostra de até 50 criadores com registros; alertas para revisão humana, não prova de fraude ou legitimidade comercial.',items:rows};
 }
 async function v16CommercialApi(req,env,user,u){
  if(!isAdmin(req,env,user))return j({error:'Acesso restrito ao administrador.'},403);

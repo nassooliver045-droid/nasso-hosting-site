@@ -179,3 +179,15 @@
 ## V21 — crescimento administrativo
 - Nova seção Crescimento no painel administrativo: atividade por dia UTC, 7/28 dias, contas distintas no período, primeiro acesso conhecido no período, contas anteriores e recorrentes (dois ou mais dias). CSV agregado, sem nomes, e-mails ou IPs. Um registro por conta/dia, deduplicado no banco mesmo após reinícios. A contagem diária começa na migração 0028; dias anteriores ficam sem coleta, primeiro dia e hoje são parciais. As contas únicas do período não são a soma dos dias, e não equivalem necessariamente a pessoas únicas.
 - Exportação individual inclui dias de acesso (dias desde 1970-01-01 UTC); política atualizada. Sem novas permissões, cobrança, plano, vídeos longos ou alteração no VibePass.
+
+## V22 — central de notificações
+- Paginação por data e ID, com cursor estável quando chegam novas notificações ou várias compartilham timestamp; índices aditivos 0029. Mantém filtro de bloqueio e escopo da conta, e acrescenta filtro de moderação. Contagem não lida continua atualizada; a lista é atualizada sob demanda para não retirar páginas antigas durante a leitura. Marcar todas como lidas atualiza a lista não lida. Sem novas permissões ou alteração no push.
+
+## V23 — enquadramento da montagem
+- Cada clipe pode manter o quadro completo, preencher a tela com corte central ou usar fundo desfocado, além de espelhamento horizontal opcional. Mesmas transformações no preview e exportação local; novos campos preservados no projeto local e compatíveis com projetos antigos. Limites de arquivos, duração, privacidade e publicação existentes preservados.
+
+## V24 — economia e estabilidade
+- Coalescência de registros concorrentes do primeiro feed por conta/dia, cache em memória limitado e limpeza da janela antiga uma vez por dia/processo, após a transação de registro. A unicidade continua assegurada pelo banco. Em rede 3G, reduz paralelismo de prévias e solicita metadados no player; ao ficar offline, pausa com aviso para retomada manual. Sem garantia de velocidade ou nova transcodificação adaptativa; medir em dispositivos reais.
+
+## V25 — operação comercial
+- A central comercial mostra fila real de pré-inscrições (pendentes há sete dias ou mais, aprovadas com perfil ativo ou indisponível, não aprovadas e retiradas), com atalho para revisão. Criador recebe próximo passo conforme as metas e o estado da pré-inscrição. Nada habilita cobrança real, saldo, saque ou aprovação automática; os cenários monetários continuam exclusivamente fictícios.
