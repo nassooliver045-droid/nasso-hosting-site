@@ -15,6 +15,15 @@ async function notifySocial(env,to,actor,kind,target,dedupe=null){
  if(!to||to===actor||await isBlocked(env,to,actor))return;
  try{const result=await noticeStatement(env,to,actor,kind,target,dedupe).run();if(Number(result.meta?.changes??result.changes??0)>0&&env.PUSH)void env.PUSH.send(to).catch(()=>{});}catch(e){console.error('Notification creation failed',String(e));}
 }
+// Only mentions written into a published comment; bounded, distinct, eligible accounts.
+function v19MentionHandles(body){return [...new Set([...String(body||'').matchAll(/(?<![\p{L}\p{N}_.@])@([a-z0-9_.]{3,24})(?![a-z0-9_.])/giu)].map(m=>m[1].toLowerCase()))].slice(0,3);}
+async function v19NotifyMentions(env,body,actor,owner,videoId,commentId,already=[]){
+ for(const handle of v19MentionHandles(body)){
+  const p=await env.DB.prepare("SELECT user_id FROM profiles WHERE handle=? COLLATE NOCASE AND status='active'").bind(handle).first();
+  if(!p||p.user_id===actor||already.includes(p.user_id)||await isBlocked(env,owner,p.user_id))continue;
+  await notifySocial(env,p.user_id,actor,'mention',videoId,'mention:'+commentId);
+ }
+}
 async function dmPermission(env,from,to){
  if(!from||!to||from.user_id===to.user_id)return {allowed:false,reason:'Escolha outro perfil.'};
  if(from.status!=='active')return {allowed:false,reason:'Sua conta está suspensa.'};
@@ -40,7 +49,7 @@ async function socialApi(req,env,user,u){
   await env.DB.prepare('UPDATE profiles SET dm_policy=? WHERE user_id=?').bind(data.dm_policy,user.id).run();return j({dm_policy:data.dm_policy});
  }
  if(path==='/api/social/notifications'&&method==='GET'){
-  const offset=Math.max(0,Math.min(10000,Number.parseInt(u.searchParams.get('offset'))||0));const mode=u.searchParams.get('filter'),extra=mode==='unread'?' AND n.read_at IS NULL':mode==='messages'?" AND n.kind='message'":mode==='interactions'?" AND n.kind IN ('like','comment','reply','follow')":'';const rows=await env.DB.prepare("SELECT n.id,n.kind,n.target_id,n.created_at,n.read_at,p.handle,p.display_name,v.title AS video_title FROM notifications n LEFT JOIN profiles p ON p.user_id=n.actor_id LEFT JOIN videos v ON n.kind IN ('like','comment','reply','moderation_video') AND v.id=n.target_id WHERE "+notificationFilters+extra+' ORDER BY n.created_at DESC LIMIT 50 OFFSET ?').bind(user.id,offset).all();
+  const offset=Math.max(0,Math.min(10000,Number.parseInt(u.searchParams.get('offset'))||0));const mode=u.searchParams.get('filter'),extra=mode==='unread'?' AND n.read_at IS NULL':mode==='mentions'?" AND n.kind IN ('mention','video_reply')":mode==='messages'?" AND n.kind='message'":mode==='interactions'?" AND n.kind IN ('like','comment','reply','follow','mention','video_reply')":'';const rows=await env.DB.prepare("SELECT n.id,n.kind,n.target_id,n.created_at,n.read_at,p.handle,p.display_name,v.title AS video_title FROM notifications n LEFT JOIN profiles p ON p.user_id=n.actor_id LEFT JOIN videos v ON n.kind IN ('like','comment','reply','mention','video_reply','moderation_video') AND v.id=n.target_id WHERE "+notificationFilters+extra+' ORDER BY n.created_at DESC,n.id DESC LIMIT 50 OFFSET ?').bind(user.id,offset).all();
   return j({items:rows.results,...await socialSummary(env,user.id)});
  }
  if(path==='/api/social/notifications/read'&&method==='PUT'){
@@ -67,7 +76,9 @@ async function socialApi(req,env,user,u){
   return j({blocked:body.blocked});
  }
  if(type==='thread'&&method==='GET'){
-  const before=Math.min(Date.now()+1000,Math.max(0,Number(u.searchParams.get('before'))||Date.now()+1000));const data=await env.DB.prepare('SELECT id,sender_id,body,created_at,read_at FROM direct_messages WHERE ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) AND created_at<? ORDER BY created_at DESC,id DESC LIMIT 61').bind(user.id,peer.user_id,peer.user_id,user.id,before).all();
+  const before=Math.min(Date.now()+1000,Math.max(0,Number(u.searchParams.get('before'))||Date.now()+1000)),beforeId=u.searchParams.get('before_id');
+  const cursor=beforeId&&/^[a-f0-9-]{36}$/.test(beforeId)&&u.searchParams.has('before');
+  const data=await env.DB.prepare('SELECT id,sender_id,body,created_at,read_at FROM direct_messages WHERE ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) AND '+(cursor?'(created_at<? OR (created_at=? AND id<?))':'created_at<?')+' ORDER BY created_at DESC,id DESC LIMIT 61').bind(user.id,peer.user_id,peer.user_id,user.id,before,...(cursor?[before,beforeId]:[])).all();
   const permission=await dmPermission(env,me,peer),blockedByMe=!!(await env.DB.prepare('SELECT 1 FROM user_blocks WHERE blocker_id=? AND blocked_id=?').bind(user.id,peer.user_id).first());
   const more=data.results.length>60;return j({peer:publicPeer(peer),permission,blockedByMe,more,items:data.results.slice(0,60).reverse().map(m=>({id:m.id,own:m.sender_id===user.id,body:m.body,created_at:m.created_at,read_at:m.read_at}))});
  }

@@ -46,3 +46,32 @@ document.addEventListener('click',async e=>{
  if(b.hasAttribute('data-v7-clear-history')){if(!confirm('Limpar histórico de reprodução e indicações de desinteresse?'))return;try{await api('/history',{method:'DELETE'});toast('Histórico limpo.');showHistoryV7();}catch(e){toast(e.message)}return;}
  if(b.dataset.v7CommentPin&&cinema){const s=cinema,v=s.pool[s.index];b.disabled=true;try{await api('/v7/comment-pin/'+v.id,v6JSON('PUT',{comment_id:b.dataset.v7CommentPin==='remove'?null:b.dataset.v7CommentPin}));if(cinema===s&&s.pool[s.index]?.id===v.id)cinemaLoadComments(s,v);}catch(e){toast(e.message)}finally{b.disabled=false}}
 });
+
+// Render comment mentions as escaped text and ordinary profile navigation.
+function v19CommentMarkup(body){
+ const source=String(body??'');let out='',at=0;
+ for(const m of source.matchAll(/(?<![\p{L}\p{N}_.@])@([a-z0-9_.]{3,24})(?![a-z0-9_.])/giu)){
+  out+=esc(source.slice(at,m.index))+'<button class="link v19-mention" data-creator="'+esc(m[1].toLowerCase())+'">'+esc(m[0])+'</button>';at=m.index+m[0].length;
+ }
+ return out+esc(source.slice(at));
+}
+async function v19CommentManager(videoId){
+ const v=myVideos.find(x=>x.id===videoId);if(!v)return;
+ let d=$('#v19CommentsDialog');if(!d){d=document.createElement('dialog');d.id='v19CommentsDialog';document.body.append(d);}
+ d.innerHTML='<div class="dtop"><div><h2>Comentários ocultos</h2><p class="notice">'+esc(v.title)+'</p></div><button data-close="v19CommentsDialog" aria-label="Fechar">'+icon('x')+'</button></div><p class="notice">Você pode restaurar comentários que ocultou. Comentários ocultados pela moderação da plataforma não podem ser restaurados aqui. Até 50 itens recentes.</p><div id="v19HiddenList" role="status">Carregando…</div>';
+ if(!d.open)d.showModal();
+ const list=$('#v19HiddenList');
+ try{const data=await api('/v19/comments/'+encodeURIComponent(videoId));if(!list.isConnected||!d.open)return;
+ list.innerHTML=data.items.length?data.items.map(c=>'<div class="comment"><strong>'+esc(c.display_name||c.handle)+'</strong><p>'+esc(c.body)+'</p><button class="ghost" data-v19-restore="'+esc(c.id)+'" data-v19-video="'+esc(videoId)+'">Restaurar comentário</button></div>').join(''):'<p class="notice">Nenhum comentário ocultado por você.</p>';
+ }catch(e){if(list.isConnected)list.textContent=e.message;}
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-v19-hide],[data-v19-restore],[data-v19-comment-manager]');if(!b)return;e.preventDefault();
+ if(b.dataset.v19CommentManager){await v19CommentManager(b.dataset.v19CommentManager);return;}
+ const hidden=Boolean(b.dataset.v19Hide),id=b.dataset.v19Hide||b.dataset.v19Restore,videoId=b.dataset.v19Video;b.disabled=true;
+ try{await api('/v19/comments/'+encodeURIComponent(videoId)+'/'+encodeURIComponent(id),v6JSON('PUT',{hidden}));
+  toast(hidden?'Comentário ocultado. Você pode restaurar no Estúdio.':'Comentário restaurado.');
+  if(hidden&&typeof cinema!=='undefined'&&cinema?.pool[cinema.index]?.id===videoId){cinema.replyTo=null;$('#replyContext')?.classList.add('hidden');await cinemaLoadComments(cinema,cinema.pool[cinema.index]);}
+  if(!hidden)await v19CommentManager(videoId);
+ }catch(err){toast(err.message)}finally{b.disabled=false;}
+});

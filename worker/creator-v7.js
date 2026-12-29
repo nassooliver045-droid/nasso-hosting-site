@@ -79,3 +79,24 @@ async function v7Api(req,env,user,u){
  }
  return j({error:'Rota não encontrada.'},404);
 }
+
+// Creator hiding is distinct from platform moderation: restoring cannot undo admin-hidden status.
+async function v19CreatorComments(req,env,user,u){
+ if(!user)return j({error:'Entre na sua conta.'},401);
+ const m=u.pathname.match(/^\/api\/v19\/comments\/([a-f0-9-]{36})(?:\/([a-f0-9-]{36}))?$/);
+ if(!m)return j({error:'Rota não encontrada.'},404);
+ const [,videoId,commentId]=m,profile=await profileOf(env,user.id);
+ if(profile?.status!=='active')return j({error:'Perfil indisponível.'},403);
+ const own=await env.DB.prepare("SELECT id FROM videos WHERE id=? AND owner=? AND format='short'").bind(videoId,user.id).first();
+ if(!own)return j({error:'Vídeo não encontrado.'},404);
+ if(req.method==='GET'&&!commentId){
+  const rows=await env.DB.prepare("SELECT c.id,c.body,c.created_at,p.handle,p.display_name FROM comments c JOIN profiles p ON p.user_id=c.user_id WHERE c.video_id=? AND c.moderation_status='creator_hidden' AND p.status='active' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocked_id=? AND b.blocker_id=c.user_id)) ORDER BY c.created_at DESC,c.id DESC LIMIT 50").bind(videoId,user.id,user.id).all();
+  return j({items:rows.results,limit:50});
+ }
+ if(req.method!=='PUT'||!commentId)return j({error:'Ação indisponível.'},405);
+ const b=await req.json();if(typeof b?.hidden!=='boolean')return j({error:'Informe a ação.'},400);
+ if(!await rateAllow(env,user.id,'creator_comment_moderation',30,60))return rateDenied();
+ const current=b.hidden?'visible':'creator_hidden',next=b.hidden?'creator_hidden':'visible';
+ const result=await env.DB.prepare("UPDATE comments c SET moderation_status=? WHERE c.id=? AND c.video_id=? AND c.moderation_status=? AND EXISTS(SELECT 1 FROM videos v JOIN profiles p ON p.user_id=v.owner WHERE v.id=c.video_id AND v.owner=? AND p.status='active')").bind(next,commentId,videoId,current,user.id).run();
+ return Number(result.meta?.changes??result.changes??0)>0?j({ok:true,hidden:b.hidden}):j({error:'Comentário indisponível ou já revisado pela moderação.'},409);
+}
