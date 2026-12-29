@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {safeSharedDestination,sharedLanding} from './deep-links-v20.mjs';
+import {createNeonBridge} from './neon-auth.mjs';
+const origin='https://vertice.invalid',dest='/?v=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+for(const val of [dest,'/?creator=nasso','/?tag=ci%C3%AAncia'])assert.equal(safeSharedDestination(val),val);
+for(const val of ['//evil.invalid','https://evil.invalid','/admin','/?v=bad','/?creator=nasso&v=x','/?creator=nasso#x','/?creator=%3Cscript%3E','/?creator=nasso&creator=nasso','/?creator=nasso%0A'])assert.equal(safeSharedDestination(val),'');
+const land=sharedLanding(dest,true);assert.equal(land.status,200);assert.match(await land.text(),/Criar conta grátis/);assert.equal(sharedLanding('https://evil.invalid',true).headers.get('location'),'/conheca');
+assert(!/Criar conta grátis/.test(await sharedLanding(dest,false).text()));
+globalThis.fetch=async()=>Response.json({user:{id:'a',email:'test@example.org',emailVerified:true}});
+const auth=createNeonBridge({origin,baseUrl:'https://mock.invalid',allowEmails:['test@example.org'],publicRegistration:async()=>true});
+const get=kind=>auth.handle(new Request(origin+'/auth/'+kind+'?next='+encodeURIComponent(dest)));
+const post=(kind,next=dest,requestOrigin=origin)=>auth.handle(new Request(origin+'/auth/'+kind,{method:'POST',headers:{origin:requestOrigin},body:new URLSearchParams({email:'test@example.org',password:'testing-password',otp:'123456',adult:'on',terms:'on',next})}));
+for(const kind of ['login','register','verify','resend','forgot','reset'])assert.match(await (await get(kind)).text(),/name="next" value="\/\?v=aaaaaaaa/);
+for(const kind of ['register','verify','forgot','reset','resend'])assert.match(await (await post(kind)).text(),/name="next" value="\/\?v=aaaaaaaa/);
+assert.equal((await post('login')).headers.get('location'),dest);
+assert.equal((await post('login','//evil.invalid')).headers.get('location'),'/');
+assert.equal((await post('login',dest,'https://evil.invalid')).status,403);
+console.log('PASS V20: valid share destinations, hostile redirect rejection, public landing, all auth transitions and origin protection.');

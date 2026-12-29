@@ -1,4 +1,5 @@
 const privacySections={
+ beta_presence_daily:'SELECT day AS utc_epoch_day FROM beta_presence_daily WHERE user_id=? ORDER BY day',
  beta_account_access:'SELECT first_seen,last_seen FROM beta_account_access WHERE user_id=?',
  founder_membership:'SELECT joined_at FROM founder_members WHERE user_id=?',
  saved_collections:'SELECT id,title,created_at FROM saved_collections WHERE owner=? ORDER BY created_at',

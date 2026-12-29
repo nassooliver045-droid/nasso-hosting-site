@@ -172,3 +172,10 @@
 - Criadores ativos podem ocultar comentários em vídeos próprios, usando status creator_hidden; a ação não apaga o comentário e a restauração só alcança o status creator_hidden (nunca hidden da administração). Respostas a um comentário raiz ocultado deixam de aparecer; comentário continua disponível para revisão administrativa. Estúdio lista até 50 comentários ocultados pelo criador por vídeo, respeitando bloqueios. A plataforma mantém suas ferramentas e autoridade de moderação.
 - Conversas: leitura só quando há mensagens novas, paginação com timestamp e ID para mensagens com horário igual, acesso ao perfil e notificações deduplicadas no carregamento. Não há criptografia de ponta a ponta, novas permissões ou mudança da política de mensagens.
 - Sem alteração financeira, capacidade contratada, vídeos longos ou VibePass.
+
+## V20 — compartilhamento e entrada
+- Links de vídeo, perfil e hashtag preservam o destino durante entrada, cadastro, confirmação/reenvio de e-mail e recuperação de senha. Página de chegada genérica, sem expor conteúdo nem confirmar sua existência. Apenas destinos canônicos na raiz do próprio site, com um parâmetro permitido; nenhuma URL externa. A autorização e disponibilidade do conteúdo continuam verificadas depois da entrada. Cadastro público pausado continua respeitado.
+
+## V21 — crescimento administrativo
+- Nova seção Crescimento no painel administrativo: atividade por dia UTC, 7/28 dias, contas distintas no período, primeiro acesso conhecido no período, contas anteriores e recorrentes (dois ou mais dias). CSV agregado, sem nomes, e-mails ou IPs. Um registro por conta/dia, deduplicado no banco mesmo após reinícios. A contagem diária começa na migração 0028; dias anteriores ficam sem coleta, primeiro dia e hoje são parciais. As contas únicas do período não são a soma dos dias, e não equivalem necessariamente a pessoas únicas.
+- Exportação individual inclui dias de acesso (dias desde 1970-01-01 UTC); política atualizada. Sem novas permissões, cobrança, plano, vídeos longos ou alteração no VibePass.
