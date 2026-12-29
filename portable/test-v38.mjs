@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import {DatabaseSync} from 'node:sqlite';
+const db=new DatabaseSync(':memory:');db.exec("PRAGMA foreign_keys=ON; CREATE TABLE videos(id TEXT PRIMARY KEY,owner TEXT,format TEXT,moderation_status TEXT); CREATE TABLE profiles(user_id TEXT PRIMARY KEY,status TEXT); CREATE TABLE comments(id TEXT PRIMARY KEY,user_id TEXT,video_id TEXT); CREATE TABLE user_blocks(blocker_id TEXT,blocked_id TEXT); INSERT INTO profiles VALUES('owner','active'),('a','active'),('b','active'); INSERT INTO videos VALUES('v','owner','short','published');");
+db.exec(fs.readFileSync('postgres/0031_polls_and_spam.sql','utf8').replaceAll('ADD COLUMN IF NOT EXISTS','ADD COLUMN'));
+const src=fs.readFileSync('worker/polls-v38.js','utf8')+'\nconst j=(body,status=200)=>({body,status});async function profileOf(){return {status:"active"}}async function rateAllow(){return true}function rateDenied(){return j({},429)}export {v38Poll,v38PollInput,v42CommentFingerprint};';const m=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const env={DB:{prepare(sql){const st=db.prepare(sql.replace(' FOR SHARE OF q',''));return {bind(...a){return {first:async()=>st.get(...a)||null,run:async()=>({changes:st.run(...a).changes})}}}}}};
+const q=(user,method,data)=>m.v38Poll(new Request('https://example.invalid/',{method,...(data?{body:JSON.stringify(data)}:{})}),env,{id:user},'v',{owner:'owner'});
+assert.equal(m.v38PollInput({question:'abc',options:['A','a']}),null);assert.equal((await q('a','PUT',{question:'abc',options:['A','B']})).status,403);
+assert.equal((await q('owner','PUT',{question:'Qual?',options:['A','B']})).status,200);
+assert.equal((await q('a','GET')).body.poll.counts,null);
+assert.equal((await q('owner','POST',{choice:0})).status,400);
+assert.deepEqual((await q('a','POST',{choice:0})).body.poll.counts,[1,0]);assert.deepEqual((await q('a','POST',{choice:1})).body.poll.counts,[0,1]);
+assert.equal((await q('b','GET')).body.poll.counts,null);assert.deepEqual((await q('b','POST',{choice:0})).body.poll.counts,[1,1]);
+assert.equal((await q('owner','PATCH')).body.poll.closed,true);assert.equal((await q('a','POST',{choice:0})).status,409);assert.equal((await q('a','DELETE')).status,403);
+assert.equal((await q('owner','DELETE')).body.poll,null);assert.equal(db.prepare('SELECT COUNT(*) n FROM video_poll_votes').get().n,0);
+console.log('PASS V38: owner-only creation/close/remove, vote uniqueness and changes, hidden totals, cascade deletion (SQLite fixture; PostgreSQL lock syntax excluded).');

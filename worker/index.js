@@ -28,7 +28,7 @@ async function getVideos(env,user,owner,includeModerated=false,savedBy=null,limi
  if(videoIds){if(!videoIds.length)return [];filters.push('v.id IN ('+videoIds.map(()=>'?').join(',')+')');args.push(...videoIds);}
  if(savedBy){filters.push('EXISTS(SELECT 1 FROM saved_videos s WHERE s.video_id=v.id AND s.user_id=?)');args.push(savedBy);}
  if(user&&!includeModerated){filters.push('NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=v.owner) OR (b.blocker_id=v.owner AND b.blocked_id=?))');args.push(user.id,user.id);}
- const query='SELECT v.*, (SELECT c.updated_at FROM video_covers c WHERE c.video_id=v.id) AS cover_version, EXISTS(SELECT 1 FROM video_reposts r WHERE r.video_id=v.id AND r.user_id=?) AS reposted, EXISTS(SELECT 1 FROM video_captions cc WHERE cc.video_id=v.id) AS has_captions, COALESCE(p.display_name,v.author) AS display_author,p.handle AS handle,p.avatar_version AS avatar_version,(SELECT COUNT(*) FROM likes l JOIN profiles lp ON lp.user_id=l.user_id WHERE l.video_id=v.id AND lp.status=\'active\') AS likes,(SELECT COUNT(*) FROM comments c LEFT JOIN profiles cp ON cp.user_id=c.user_id WHERE c.video_id=v.id AND c.moderation_status=\'visible\' AND cp.status=\'active\' AND (c.parent_id IS NULL OR EXISTS(SELECT 1 FROM comments cr JOIN profiles rp ON rp.user_id=cr.user_id WHERE cr.id=c.parent_id AND cr.moderation_status=\'visible\' AND rp.status=\'active\'))) AS comments, EXISTS(SELECT 1 FROM likes l WHERE l.video_id=v.id AND l.user_id=?) AS liked, EXISTS(SELECT 1 FROM follows f WHERE f.creator_id=v.owner AND f.user_id=?) AS followed FROM videos v LEFT JOIN profiles p ON p.user_id=v.owner '+(filters.length?'WHERE '+filters.join(' AND ')+' ':'')+(owner&&!includeModerated?'ORDER BY v.pin_slot ASC NULLS LAST,v.created_at DESC LIMIT ':'ORDER BY v.created_at DESC LIMIT ')+Math.min(600,Math.max(1,Number(limit)||200));
+ const query='SELECT v.*, EXISTS(SELECT 1 FROM video_polls q WHERE q.video_id=v.id) AS has_poll, (SELECT c.updated_at FROM video_covers c WHERE c.video_id=v.id) AS cover_version, EXISTS(SELECT 1 FROM video_reposts r WHERE r.video_id=v.id AND r.user_id=?) AS reposted, EXISTS(SELECT 1 FROM video_captions cc WHERE cc.video_id=v.id) AS has_captions, COALESCE(p.display_name,v.author) AS display_author,p.handle AS handle,p.avatar_version AS avatar_version,(SELECT COUNT(*) FROM likes l JOIN profiles lp ON lp.user_id=l.user_id WHERE l.video_id=v.id AND lp.status=\'active\') AS likes,(SELECT COUNT(*) FROM comments c LEFT JOIN profiles cp ON cp.user_id=c.user_id WHERE c.video_id=v.id AND c.moderation_status=\'visible\' AND cp.status=\'active\' AND (c.parent_id IS NULL OR EXISTS(SELECT 1 FROM comments cr JOIN profiles rp ON rp.user_id=cr.user_id WHERE cr.id=c.parent_id AND cr.moderation_status=\'visible\' AND rp.status=\'active\'))) AS comments, EXISTS(SELECT 1 FROM likes l WHERE l.video_id=v.id AND l.user_id=?) AS liked, EXISTS(SELECT 1 FROM follows f WHERE f.creator_id=v.owner AND f.user_id=?) AS followed FROM videos v LEFT JOIN profiles p ON p.user_id=v.owner '+(filters.length?'WHERE '+filters.join(' AND ')+' ':'')+(owner&&!includeModerated?'ORDER BY v.pin_slot ASC NULLS LAST,v.created_at DESC LIMIT ':'ORDER BY v.created_at DESC LIMIT ')+Math.min(600,Math.max(1,Number(limit)||200));
  const rows=(await env.DB.prepare(query).bind(...args).all()).results;
  return rows.map(v=>{const {moderation_reason,reply_comment_id,pinned_comment_id,...rest}=v;return {...rest,author:v.display_author,hashtags:extractHashtags(v.title,v.description),...(includeModerated?{moderation_reason}:{})};});
 }
@@ -37,7 +37,7 @@ async function recommendationInputs(env,user,profile){
  const [history,dismissed,likes]=await Promise.all([
   env.DB.prepare("SELECT h.*,v.category,v.owner FROM watch_history h JOIN videos v ON v.id=h.video_id WHERE h.user_id=? AND h.dismissed=0 AND h.updated_at>=? AND v.owner<>? AND v.moderation_status='published' ORDER BY h.updated_at DESC LIMIT 250").bind(user.id,cutoff,user.id).all(),
   env.DB.prepare('SELECT h.*,v.category,v.owner FROM watch_history h JOIN videos v ON v.id=h.video_id WHERE h.user_id=? AND h.dismissed=1').bind(user.id).all(),
-  env.DB.prepare("SELECT v.category,v.owner,COUNT(*) AS n FROM likes l JOIN videos v ON v.id=l.video_id WHERE l.user_id=? AND v.owner<>? AND v.moderation_status='published' GROUP BY v.category,v.owner").bind(user.id,user.id).all()
+  env.DB.prepare("SELECT v.category,v.owner,SUM(x.weight) AS n FROM (SELECT video_id,1.0 AS weight FROM likes WHERE user_id=? UNION ALL SELECT video_id,1.5 AS weight FROM saved_videos WHERE user_id=?) x JOIN videos v ON v.id=x.video_id JOIN profiles p ON p.user_id=v.owner WHERE v.owner<>? AND v.moderation_status='published' AND p.status='active' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=v.owner) OR (b.blocker_id=v.owner AND b.blocked_id=?)) GROUP BY v.category,v.owner").bind(user.id,user.id,user.id,user.id,user.id).all()
  ]);
  return [[...history.results,...dismissed.results],likes.results];
 }
@@ -63,6 +63,7 @@ if(p==='/api/v33/opportunities'&&method==='GET')return await v33Opportunities(en
 if(p==='/api/v10/community'&&method==='GET')return await v10Community(env,user);
 if(p==='/api/v10/achievements'&&method==='GET')return await v10CreatorAchievements(env,user);
 if(p.startsWith('/api/v19/comments/'))return await v19CreatorComments(req,env,user,u);
+if(p==='/api/studio/reach'&&method==='GET')return await v39Reach(env,user);
 if(p==='/api/studio/analytics'&&method==='GET')return await creatorAnalytics(env,user,u);
 if(p==='/api/studio/goals'&&method==='PUT')return await saveCreatorGoals(req,env,user);
 if(p.startsWith('/api/admin/privacy'))return await privacyAdmin(req,env,user,u);
@@ -136,7 +137,7 @@ if(p.startsWith('/api/creators/')&&method==='GET'){
  const [followed,stats]=await Promise.all([user?env.DB.prepare('SELECT 1 FROM follows WHERE user_id=? AND creator_id=?').bind(user.id,profile.user_id).first():null,env.DB.prepare("SELECT COUNT(*) AS count,COALESCE(SUM(views),0) AS views FROM videos WHERE owner=? AND moderation_status='published' AND format='short'").bind(profile.user_id).first()]);
  return j({profile:{handle:profile.handle,display_name:profile.display_name,bio:profile.bio,avatar_version:profile.avatar_version||null},videos,followers:followers.n,followed:!!followed,stats});
 }
-const match=p.match(/^\/api\/videos\/([a-f0-9-]+)(?:\/(media|like|comments|view|playback|follow|watch|dismiss))?$/);
+const match=p.match(/^\/api\/videos\/([a-f0-9-]+)(?:\/(media|like|comments|view|playback|follow|watch|dismiss|poll))?$/);
 if(match&&!match[2]&&method==='GET'){if(!user)return j({error:'Entre na sua conta.'},401);const [video]=await getVideos(env,user,null,false,null,1,match[1]);return video?j({video}):j({error:'Vídeo não encontrado.'},404);}
 if(match&&match[2]==='media'&&['GET','HEAD'].includes(method)){
  if(!user)return j({error:'Entre na sua conta.'},401);
@@ -162,6 +163,7 @@ if(env.V14_MEDIA_VALIDATE){const checked=await env.V14_MEDIA_VALIDATE(bytes,mime
 const id=crypto.randomUUID();try{await env.BUCKET.put('videos/'+id,bytes,{owner:user.id,httpMetadata:{contentType:mime}})}catch(e){if(e?.code==='BETA_STORAGE_LIMIT')return j({error:'Limite de armazenamento da beta atingido.'},429);throw e}const statement=env.DB.prepare('INSERT INTO videos(id,owner,author,title,description,category,format,mime,bytes,created_at,cover_seconds,moderation_status,scheduled_at,reply_comment_id,duration_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,user.id,profile.display_name,title,description,category,format,mime,size,Date.now(),coverAt(u.searchParams.get('cover'),duration),scheduled?'scheduled':'published',scheduled,reply?.id||null,Number.isFinite(duration)?duration:null);const uploadResult=await v13CommitUpload(env,{owner:user.id,requestId,id,statement,scheduled});if(uploadResult.status===201&&reply&&!scheduled){try{await notifySocial(env,reply.user_id,user.id,'video_reply',id,'video-reply:'+id)}catch(e){console.error('Video reply notice failed',e.name);}}return uploadResult;}
 if(match){
 const [,id,action]=match;const video=await getReviewVideo(env,id);if(video&&await isBlocked(env,user.id,video.owner))return j({error:'Vídeo não encontrado'},404);if(!video||((!activeVideo(video)||(FEATURES.shortsOnly&&video.format!=='short'))&&!(method==='DELETE'&&!action&&video.owner===user.id)))return j({error:'Vídeo não encontrado'},404);
+if(action==='poll')return await v38Poll(req,env,user,id,video);
 if(method==='POST'&&['watch','dismiss','view','playback','like','follow','comments'].includes(action)&&(await profileOf(env,user.id))?.status!=='active')return j({error:'Crie seu perfil para interagir.'},403);
 if((action==='watch'||action==='dismiss')&&method==='POST'){
  const profile=await profileOf(env,user.id);if(!profile?.personalized)return j({ok:true,recorded:false});
@@ -188,6 +190,7 @@ if(action==='view'&&method==='POST'){
  if(typeof token!=='string'||!/^[a-f0-9-]{36}$/.test(token))return j({error:'Sessão de reprodução necessária.'},400);
  const now=Date.now(),result=await env.DB.prepare('DELETE FROM playback_sessions WHERE viewer_id=? AND video_id=? AND token=? AND issued_at<=? AND issued_at>=?').bind(user.id,id,token,now-1600,now-10*60000).run();
  if(!Number(result.meta?.changes??result.changes??0))return j({ok:true,recorded:false});
+ if(!await rateAllow(env,user.id,'view_day',600,86400))return j({ok:true,recorded:false,limited:true});
  return j({ok:true,recorded:await viewOnce(env,user.id,id)});
 }
 if(action==='like'&&method==='POST'){if(!await rateAllow(env,user.id,'like',60,60))return rateDenied();const old=await env.DB.prepare('SELECT 1 FROM likes WHERE video_id=? AND user_id=?').bind(id,user.id).first();await (old?env.DB.prepare('DELETE FROM likes WHERE video_id=? AND user_id=?'):env.DB.prepare('INSERT OR IGNORE INTO likes VALUES(?,?)')).bind(id,user.id).run();if(!old)await notifySocial(env,video.owner,user.id,'like',id,'like:'+user.id+':'+id);return j({liked:!old});}
@@ -205,7 +208,9 @@ if(action==='comments'&&method==='POST'){
  parent=await env.DB.prepare("SELECT c.id,c.user_id FROM comments c JOIN profiles p ON p.user_id=c.user_id WHERE c.id=? AND c.video_id=? AND c.parent_id IS NULL AND c.moderation_status='visible' AND p.status='active'").bind(data.parent_id,id).first();
  if(!parent||await isBlocked(env,user.id,parent.user_id))return j({error:'Comentário indisponível.'},404);}
  const commentId=crypto.randomUUID();
- await env.DB.prepare('INSERT INTO comments(id,video_id,user_id,author,body,created_at,parent_id) VALUES(?,?,?,?,?,?,?)').bind(commentId,id,user.id,(await profileOf(env,user.id))?.display_name||user.name,body,Date.now(),parent?.id||null).run();
+ const fingerprint=await v42CommentFingerprint(body),now=Date.now();if(!fingerprint)return j({error:'Escreva um comentário válido.'},400);
+ const inserted=await env.DB.prepare('INSERT INTO comments(id,video_id,user_id,author,body,created_at,parent_id,spam_fingerprint,spam_window) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,video_id,spam_fingerprint,spam_window) DO NOTHING').bind(commentId,id,user.id,(await profileOf(env,user.id))?.display_name||user.name,body,now,parent?.id||null,fingerprint,Math.floor(now/300000)).run();
+ if(!Number(inserted.meta?.changes??inserted.changes??0))return j({error:'Comentário repetido. Aguarde antes de publicar novamente.'},409);
  await notifySocial(env,video.owner,user.id,parent?.user_id===video.owner?'reply':'comment',id,commentId);
  if(parent&&parent.user_id!==video.owner)await notifySocial(env,parent.user_id,user.id,'reply',id,'reply:'+commentId);
  try{await v19NotifyMentions(env,body,user.id,video.owner,id,commentId,[video.owner,parent?.user_id]);}catch(e){console.error('Mention notice failed',e.name);}

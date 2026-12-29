@@ -1,4 +1,6 @@
 const privacySections={
+ polls:"SELECT q.video_id,q.question,q.option_a,q.option_b,q.created_at,q.closed_at FROM video_polls q JOIN videos v ON v.id=q.video_id WHERE v.owner=? ORDER BY q.created_at",
+ poll_votes:"SELECT video_id,choice,updated_at FROM video_poll_votes WHERE user_id=? ORDER BY updated_at",
  public_samples:"SELECT s.video_id,s.created_at FROM public_video_samples s JOIN videos v ON v.id=s.video_id WHERE v.owner=? ORDER BY s.created_at",
  invite_code:"SELECT code,created_at FROM creator_invite_codes WHERE user_id=?",
  invite_received:"SELECT code,registered_at,verified_at FROM creator_invite_attributions WHERE user_id=?",

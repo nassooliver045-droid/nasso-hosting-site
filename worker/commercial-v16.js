@@ -33,6 +33,15 @@ async function v25Pipeline(env,now=Date.now()){
  const counts=Object.fromEntries(['enrolled','pending','pending_7d','approved_active','approved_inactive','declined','withdrawn'].map(k=>[k,Number(r[k]||0)]));
  return {...counts,as_of:now,real_payouts:false};
 }
+function v41Readiness(operations,report,integrity){
+ return {checks:[
+ {label:'Criador aprovado no piloto',ready:Number(operations.approved_creators)>0},
+ {label:'Campanha aprovada para teste',ready:Number(operations.approved_campaigns)>0},
+ {label:'Impressão e clique de teste registrados',ready:Number(operations.test_impressions)>0&&Number(operations.test_clicks)>0},
+ {label:'Conciliação fictícia com lançamentos',ready:report.reconciled&&report.totals.settlements>0},
+ {label:'Contadores sem divergência na amostra',ready:Number(integrity.examined)>0&&Number(integrity.differences)===0}
+ ],commercial_enabled:false};
+}
 async function v16CommercialSnapshot(env){
  const day=Math.floor(Date.now()/86400000)*86400000;
  const [journal,operations,risk,integrity,pipeline]=await Promise.all([
@@ -45,7 +54,7 @@ async function v16CommercialSnapshot(env){
  ]);
  const rows=journal.results.slice(0,1000),report=v16Reconcile(rows,journal.results.length>1000);
  const risks=risk.results.map(v16RiskFlags);
- return {...V16_COMMERCIAL_MODE,operations,report,integrity,risks,pipeline,window:'Dia UTC atual e anterior; amostra de até 50 criadores com registros; alertas para revisão humana, não prova de fraude ou legitimidade comercial.',items:rows};
+ return {...V16_COMMERCIAL_MODE,operations,report,integrity,risks,pipeline,readiness:v41Readiness(operations,report,integrity),window:'Dia UTC atual e anterior; amostra de até 50 criadores com registros; alertas para revisão humana, não prova de fraude ou legitimidade comercial.',items:rows};
 }
 async function v16CommercialApi(req,env,user,u){
  if(!isAdmin(req,env,user))return j({error:'Acesso restrito ao administrador.'},403);

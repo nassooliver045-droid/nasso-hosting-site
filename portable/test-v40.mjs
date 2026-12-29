@@ -1,0 +1,2 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+const s=fs.readFileSync('worker/community-v10-ui.js','utf8');const f=new Function('esc','formatMetric',s.slice(s.indexOf('function v40CommunityGoals'),s.indexOf('function v10Date'))+';return v40CommunityGoals;')(x=>x,x=>x);const h=f({video_count:7,creator_count:1});assert(h.includes('value="5" max="5"'));assert(h.includes('value="1" max="3"'));assert(h.includes('sem prêmio'));assert(s.includes('v40CommunityGoals(c)+'));console.log('PASS V40: actual challenge counts, target progress capped, no rewards.');

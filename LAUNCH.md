@@ -224,3 +224,21 @@
 
 ## V36 — cenários comerciais
 - Simulação local de receita, taxas, custos e divisão hipotética 70/30 do resultado positivo. Sem transação, saldo, pagamento, habilitação comercial, alteração de plano ou vídeo longo.
+
+## V37 — recomendações
+- Vídeos salvos passam a contribuir para afinidade temática e de criador (peso 1,5 contra 1 da curtida), apenas com personalização ativa. Conteúdo indisponível ou criadores bloqueados não contribuem; preserva diversificação, descarte explícito e seleção geral sem personalização.
+
+## V38 — interação com enquetes
+- Uma enquete de duas opções por vídeo curto publicado, criada pelo dono na tela de reprodução. Voto por conta ativa, alterável até encerramento, sem voto próprio; totais agregados após voto/encerramento, ou para autor. Autor pode encerrar ou remover; remoção do vídeo/enquete elimina votos. Menções e comentários fixados existentes permanecem. Exportação individual inclui enquetes e votos; denúncia do vídeo continua disponível.
+
+## V39 — alcance recente
+- Estúdio mostra contas distintas ativas com registros disponíveis de visualização no dia UTC atual e anterior, excluindo autoria; não é alcance histórico, pessoas únicas nem soma das contagens por vídeo. Contagens inferiores a cinco não são exibidas. Limites de coleta da beta preservados.
+
+## V40 — metas coletivas
+- Desafio semanal existente ganha metas simbólicas de cinco vídeos e três criadores elegíveis na seleção visível. Progresso a partir de dados reais, sem pagamento/prêmio e sem anúncios automáticos.
+
+## V41 — preparação comercial
+- Checklist administrativo dos indicadores reais do piloto: aprovação de criador e campanha, impressão/clique de teste, conciliação fictícia e integridade de contadores. Pagamentos e saques permanecem desativados, independentemente do checklist.
+
+## V42 — proteção adicional
+- Supressão atômica de comentários com texto normalizado idêntico na mesma conta/vídeo/janela fixa de cinco minutos; novo índice sem backfill. Até 600 tentativas válidas de registro de visualização por conta/dia UTC, após verificação do token, além de deduplicação e limites existentes. Não prova que visualizações são humanas nem bloqueia automaticamente contas.
