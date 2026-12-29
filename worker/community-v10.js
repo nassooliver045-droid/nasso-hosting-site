@@ -16,10 +16,20 @@ const V10_BADGES=[
  ['audience','Primeira comunidade','Alcance 25 seguidores ativos.','followers',25],
  ['hundred_followers','Comunidade de 100','Alcance 100 seguidores ativos.','followers',100],
  ['reach','100 visualizações','Alcance 100 visualizações registradas.','views',100],
- ['thousand','1.000 visualizações','Alcance 1.000 visualizações registradas.','views',1000]
+ ['thousand','1.000 visualizações','Alcance 1.000 visualizações registradas.','views',1000],
+ ['twenty','Biblioteca de 20','Publique 20 vídeos curtos.','videos',20],
+ ['fivehundred','Comunidade de 500','Alcance 500 seguidores ativos.','followers',500],
+ ['tenthousand','10.000 visualizações','Alcance 10.000 visualizações registradas.','views',10000]
 ];
 function v10Achievements(counts,active=true){
  return V10_BADGES.map(([id,title,description,key,target])=>{const current=active?Math.max(0,Number(counts[key])||0):0;return {id,title,description,current,target,unlocked:active&&current>=target};});
+}
+// Private levels from current actual milestones, not money, reach promises or permanent awards.
+const V26_LEVELS=[{at:0,name:'Iniciante'},{at:1,name:'Explorador'},{at:3,name:'Criador'},{at:5,name:'Autor em evolução'},{at:8,name:'Criador consistente'},{at:10,name:'Criador destaque'}];
+function v26Level(items,active){
+ const completed=active?items.filter(x=>x.unlocked).length:0,total=items.length;
+ const index=V26_LEVELS.reduce((n,l,i)=>completed>=l.at?i:n,0),level=V26_LEVELS[index],next=V26_LEVELS[index+1]||null;
+ return {active:!!active,number:active?index+1:null,name:active?level.name:'Perfil indisponível',completed,total,next:active&&next?{name:next.name,remaining:next.at-completed,target:next.at}:null};
 }
 const V10_VISIBLE="v.moderation_status='published' AND v.format='short' AND p.status='active'";
 const V10_BLOCK="NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=v.owner) OR (b.blocker_id=v.owner AND b.blocked_id=?))";
@@ -47,5 +57,5 @@ async function v10CreatorAchievements(env,user){
   env.DB.prepare("SELECT COUNT(*) AS videos,COALESCE(SUM(v.views),0) AS views FROM videos v WHERE v.owner=? AND v.format='short' AND v.moderation_status='published'").bind(user.id).first(),
   env.DB.prepare("SELECT COUNT(*) AS followers FROM follows f JOIN profiles p ON p.user_id=f.user_id WHERE f.creator_id=? AND p.status='active' AND f.user_id<>f.creator_id").bind(user.id).first()
  ]);
- return j({active:p?.status==='active',items:v10Achievements({...v,...f},p?.status==='active'),rewards_enabled:false});
+ const active=p?.status==='active',items=v10Achievements({...v,...f},active);return j({active,items,level:v26Level(items,active),rewards_enabled:false});
 }

@@ -32,3 +32,7 @@
 @media(prefers-reduced-motion:reduce){.cinema-deck{scroll-behavior:auto}}
 
 .cinema-buffer{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#08090b65;color:#fff;z-index:3;pointer-events:none;font-size:13px}.cinema-buffer.hidden{display:none}.cinema-spinner{display:block;width:30px;height:30px;border:3px solid #ffffff36;border-top-color:var(--green);border-radius:50%;animation:cinema-spin .8s linear infinite}@keyframes cinema-spin{to{transform:rotate(360deg)}}.cinema-end{position:absolute;z-index:3;bottom:18%;left:12px;right:12px;background:#171a20e8;border:1px solid #ffffff22;border-radius:14px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}.cinema-end button{flex:none}@media(prefers-reduced-motion:reduce){.cinema-spinner{animation:none}}
+
+/* V27 — accessible five-second seeks and fit controls */
+.cinema-overlay{gap:5px;flex-wrap:wrap;justify-content:flex-end}.cinema-overlay .v27-fit{font-weight:650}.cinema-progress .v27-seek{font-size:12px;white-space:nowrap;min-width:34px}.cinema-progress .time{margin-left:0}
+@media(max-width:720px){.cinema-overlay{gap:5px;justify-content:flex-end}.cinema-overlay .cinema-button{font-size:11px;padding:6px 7px}.cinema-progress{gap:5px}.cinema-progress .v27-seek{font-size:11px;min-width:30px;padding:5px 3px}.cinema-progress .time{font-size:10px}}

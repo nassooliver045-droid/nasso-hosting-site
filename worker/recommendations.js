@@ -53,7 +53,7 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now(), reten
  // Reserve one in four early slots for an unfamiliar low-reach video when
  // eligible alternatives exist, then keep ordinary ranking/diversity.
  while(pending.length){
-  const discoverySlot=result.length%4===3;
+  const discoverySlot=result.length%4===3,noveltySlot=use&&seen.size>0&&result.length<30&&result.length%6===5;
   const last=result.slice(-2);
   // Hard creator diversity when alternatives exist, including exploration slots.
   const avoidRepeat=last.length===2&&last[0].owner===last[1].owner&&pending.some(x=>x.v.owner!==last[0].owner);
@@ -67,19 +67,21 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now(), reten
    else if(low.length)eligible=low;
    else if(freshCreators.length)eligible=freshCreators;
   }
+  // Recover unseen content on personalized feeds even when affinity is strong.
+  if(noveltySlot&&!discoverySlot){const unseen=eligible.filter(x=>!seen.has(x.v.id)&&x.v.owner!==profile.user_id);if(unseen.length)eligible=unseen;}
   // Prefer a different topic after three consecutive videos on one topic.
   const lastThree=result.slice(-3);
   if(lastThree.length===3&&lastThree.every(v=>v.category===lastThree[0].category)){
    const varied=eligible.filter(x=>x.v.category!==lastThree[0].category);
    if(varied.length)eligible=varied;
   }
-  let best=-1,bestScore=-Infinity;
+  let best=null,bestScore=-Infinity;const recent=result.slice(-6),topicFrequency=new Map();for(const item of recent)topicFrequency.set(item.category,(topicFrequency.get(item.category)||0)+1);
   for(const candidate of eligible){
    const {v,score,fresh,small}=candidate;
-   const adjusted=score-(counts.get(v.owner)||0)*5-last.reduce((n,x)=>n+(x.owner===v.owner?16:0)+(x.category===v.category?8:0),0)+(discoverySlot&&fresh?6:0)+(discoverySlot&&small?v9Rotation(v.id,now)*3:0);
-   if(adjusted>bestScore){bestScore=adjusted;best=pending.indexOf(candidate);}
+   const adjusted=score-(counts.get(v.owner)||0)*5-Math.max(0,(topicFrequency.get(v.category)||0)-2)*3-last.reduce((n,x)=>n+(x.owner===v.owner?16:0)+(x.category===v.category?8:0),0)+(discoverySlot&&fresh?6:0)+(discoverySlot&&small?v9Rotation(v.id,now)*3:0);
+   if(adjusted>bestScore){bestScore=adjusted;best=candidate;}
   }
-  const v=pending.splice(best,1)[0].v;result.push(v);counts.set(v.owner,(counts.get(v.owner)||0)+1);
+  const v=pending.splice(pending.indexOf(best),1)[0].v;result.push(v);counts.set(v.owner,(counts.get(v.owner)||0)+1);
  }
  return result;
 }

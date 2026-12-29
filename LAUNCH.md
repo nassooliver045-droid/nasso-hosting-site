@@ -191,3 +191,18 @@
 
 ## V25 — operação comercial
 - A central comercial mostra fila real de pré-inscrições (pendentes há sete dias ou mais, aprovadas com perfil ativo ou indisponível, não aprovadas e retiradas), com atalho para revisão. Criador recebe próximo passo conforme as metas e o estado da pré-inscrição. Nada habilita cobrança real, saldo, saque ou aprovação automática; os cenários monetários continuam exclusivamente fictícios.
+
+## V26 — níveis privados de criadores
+- Seis níveis derivados das conquistas atuais: Iniciante, Explorador, Criador, Autor em evolução, Criador consistente e Criador destaque. Novos marcos de 20 vídeos, 500 seguidores ativos e 10.000 visualizações registradas; progresso e próximo nível no estúdio. O nível pode diminuir quando os dados mudam; perfil indisponível não tem nível. Sem pontuação inventada, benefícios financeiros, alteração do ranking ou premiação.
+
+## V27 — reprodução de vídeos curtos
+- Botões de avançar/voltar cinco segundos e atalhos de setas esquerda/direita; deslocamento limitado à duração válida. Ajuste de enquadramento inteiro ou preenchido com possível corte central, preferido localmente, sem modificar o arquivo publicado. Preserva limpeza do único player ativo, acessibilidade, pausa offline e regras de contagem. Não inclui transmissões ao vivo.
+
+## V28 — recomendação e variedade
+- Faixa de exploração adicional a cada seis posições iniciais, quando existe histórico consentido e alternativas ainda não registradas como vistas; não substitui as posições existentes de descoberta de criadores. Penalização moderada de excesso de uma categoria na janela anterior de seis vídeos, com seleção de melhor candidato sem procurar seu índice a cada melhoria de pontuação. Regras de visibilidade, exclusões, privacidade, opt-out e limites mantidos. Não há medição de aumento de retenção ou alcance ainda.
+
+## V29 — divulgação do criador
+- Kit no Estúdio com perfil ativo e seleção dos próprios vídeos curtos publicados. Mensagem editável, cópia de link isolado ou mensagem com link, compartilhamento nativo quando disponível e alternativa manual. Links V20 preservam destino após autenticação. Não envia mensagens nem publica em redes automaticamente; vídeos ocultos/agendados não são selecionados.
+
+## V30 — identidade visual
+- Atualização responsiva em grafite esverdeado e lima: navegação, busca, acesso rápido a notificações, destaque do primeiro vídeo com sua capa real quando disponível ou marca abstrata, feed, cartões e painéis do estúdio. No celular, publicação continua disponível na navegação inferior; acesso rápido a notificações no topo. Mantém conteúdo real, sem exemplos artificiais publicados. Testes de sintaxe e integração com fixtures realizados; navegador local indisponível para validação visual completa. Nenhum serviço pago, vídeo longo, live, cobrança ou alteração de VibePass.

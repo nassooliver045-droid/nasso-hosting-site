@@ -75,3 +75,24 @@ document.addEventListener('click',async e=>{
   if(!hidden)await v19CommentManager(videoId);
  }catch(err){toast(err.message)}finally{b.disabled=false;}
 });
+
+// V29: a local, manual promotion kit for the creator's visible profile and own published shorts.
+function v29ShareOptions(own,account,viewerId,origin){
+ if(account?.status!=='active'||!viewerId||!/^[a-z0-9_.]{3,24}$/.test(account.handle||''))return [];
+ const root=new URL('/',origin),profileUrl=new URL(root);profileUrl.searchParams.set('creator',account.handle);
+ const name=String(account.display_name||account.handle).slice(0,100),head={id:'profile',label:'Meu perfil',url:profileUrl.href,text:'Conheça meu perfil no Vértice: '+name+' (@'+account.handle+').'};
+ const items=(Array.isArray(own)?own:[]).filter(v=>v.owner===viewerId&&v.format==='short'&&v.moderation_status==='published'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v.id));
+ return [head,...items.slice(0,200).map(v=>{const url=new URL(root);url.searchParams.set('v',v.id);return {id:v.id,label:String(v.title||'Vídeo curto'),url:url.href,text:'Assista ao meu vídeo no Vértice: '+String(v.title||'Vídeo curto')+'.'};})];
+}
+function v29SharePanel(){
+ const options=v29ShareOptions(myVideos,profile,me?.id,location.origin);if(!options.length)return '';
+ return '<section class="v29-share" id="v29Share"><div><h2>Divulgue seu conteúdo</h2><p>Crie um convite com link direto para seu perfil ou um vídeo publicado. Compartilhe apenas onde for bem-vindo.</p></div><div class="v29-share-grid"><label class="field">O que divulgar?<select id="v29Target">'+options.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label)+'</option>').join('')+'</select></label><label class="field">Mensagem para compartilhar<textarea id="v29Message" rows="3" maxlength="800"></textarea></label></div><div class="row"><button class="primary" id="v29Copy">Copiar mensagem e link</button><button class="ghost" id="v29Link">Copiar só o link</button>'+(navigator.share?'<button class="ghost" id="v29Native">Compartilhar</button>':'')+'</div><p class="notice" id="v29Status" role="status"></p></section>';
+}
+function mountV29Share(){
+ const el=$('#v29Share');if(!el)return;
+ const options=v29ShareOptions(myVideos,profile,me?.id,location.origin),select=$('#v29Target'),input=$('#v29Message'),status=$('#v29Status'),current=()=>options.find(x=>x.id===select.value);
+ const update=()=>{const x=current();input.value=x?.text||'';status.textContent='';};select.onchange=update;update();
+ async function copy(linkOnly){const x=current();if(!x)return;const text=linkOnly?x.url:(input.value.trim()?input.value.trim()+'\n':'')+x.url;try{await navigator.clipboard.writeText(text);status.textContent=linkOnly?'Link copiado.':'Mensagem e link copiados.';}catch{prompt('Copie para compartilhar:',text);}}
+ $('#v29Copy').onclick=()=>copy(false);$('#v29Link').onclick=()=>copy(true);
+ const native=$('#v29Native');if(native)native.onclick=async()=>{const x=current();if(!x)return;try{await navigator.share({title:x.label,text:input.value.trim(),url:x.url});}catch(e){if(e.name!=='AbortError')await copy(false);}};
+}
