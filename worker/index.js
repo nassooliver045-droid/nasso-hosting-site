@@ -44,7 +44,7 @@ async function recommendationInputs(env,user,profile){
 async function recommendationQuality(env,rows){
  const ids=rows.map(v=>v.id);if(!ids.length)return [];
  const marks=ids.map(()=>'?').join(',');
- const result=await env.DB.prepare("SELECT h.video_id,COUNT(DISTINCT h.user_id) AS viewers,AVG(h.completion) AS avg_completion FROM watch_history h JOIN profiles p ON p.user_id=h.user_id JOIN videos v ON v.id=h.video_id WHERE p.status='active' AND p.personalized=1 AND h.user_id<>v.owner AND h.dismissed=0 AND h.watched_seconds>0 AND h.updated_at>=? AND h.video_id IN ("+marks+") GROUP BY h.video_id HAVING COUNT(DISTINCT h.user_id)>=5").bind(Date.now()-30*86400000,...ids).all();
+ const result=await env.DB.prepare("SELECT h.video_id,COUNT(DISTINCT h.user_id) AS viewers,AVG(h.completion) AS avg_completion,AVG(LEAST(h.watched_seconds,30)) AS avg_watched_seconds FROM watch_history h JOIN profiles p ON p.user_id=h.user_id JOIN videos v ON v.id=h.video_id WHERE p.status='active' AND p.personalized=1 AND h.user_id<>v.owner AND h.dismissed=0 AND h.watched_seconds>0 AND h.updated_at>=? AND h.video_id IN ("+marks+") GROUP BY h.video_id HAVING COUNT(DISTINCT h.user_id)>=5").bind(Date.now()-30*86400000,...ids).all();
  return result.results;
 }
 export default {async fetch(req,env){
@@ -100,7 +100,7 @@ if(savedMatch&&method==='PUT'){
  return j({saved:true});
 }
 if(p==='/api/me'&&method==='GET'){const profile=await profileOf(env,user?.id);return j({user,profile:clientProfile(profile),admin:isAdmin(req,env,user)});}
-if(p==='/api/videos'&&method==='GET'){const profile=await profileOf(env,user?.id),rows=await v9FeedRows(env,user,profile);const [[history,likes],trending,myVideos,quality]=await Promise.all([recommendationInputs(env,user,profile),trendingFor(env,rows),user?getVideos(env,user,user.id,true):[],recommendationQuality(env,rows)]);const now=Date.now(),ranked=rankVideos(rows,profile,history,likes,now,quality);return j({videos:rows,recommended:ranked.map(v=>v.id),discovery:discoverLowReach(ranked,user?.id,now).map(v=>v.id),trending,hashtags:hashtagIndex(rows,trending),my_videos:myVideos});}
+if(p==='/api/videos'&&method==='GET'){const profile=await profileOf(env,user?.id),rows=await v9FeedRows(env,user,profile);const [[history,likes],trending,myVideos,quality]=await Promise.all([recommendationInputs(env,user,profile),trendingFor(env,rows),user?getVideos(env,user,user.id,true):[],recommendationQuality(env,rows)]);const now=Date.now(),ranked=rankVideos(rows,profile,history,likes,now,quality,trending);return j({videos:rows,recommended:ranked.map(v=>v.id),discovery:discoverLowReach(ranked,user?.id,now).map(v=>v.id),trending,hashtags:hashtagIndex(rows,trending),my_videos:myVideos});}
 if(p==='/api/profile'&&method==='PUT'){
  if(!user)return j({error:'Entre na sua conta.'},401);
  if((await profileOf(env,user.id))?.status==='suspended')return j({error:'Sua conta está suspensa.'},403);

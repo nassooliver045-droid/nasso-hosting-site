@@ -1,21 +1,28 @@
 // Fixed budgets: avoid streaming every row or giving a single prolific creator the whole feed.
-const V9_LANES={recent:120,discovery:45,trending:35,following:30};
+const V9_LANES={recent:120,discovery:45,trending:35,following:30,interests:40};
 function v9UnionLanes(...lanes){return [...new Set(lanes.flat().map(x=>typeof x==='string'?x:x.id).filter(Boolean))];}
 async function v9FeedRows(env,user,profile,now=Date.now()){
  const viewer=user?.id||'',day=86400000,start=new Date(Math.floor(now/day)*day-6*day).toISOString().slice(0,10);
+ let topics=[];
+ if(profile?.personalized&&profile.status==='active'){
+  try{const parsed=JSON.parse(profile.interests||'[]');if(Array.isArray(parsed))topics=[...new Set(parsed.filter(x=>typeof x==='string'&&x.length<=50))].slice(0,8)}catch{}
+ }
+ const topicMarks=topics.length?topics.map(()=>'?').join(','):'NULL';
  const sql=`WITH visible AS (
- SELECT v.id,v.owner,v.created_at,v.views FROM videos v JOIN profiles p ON p.user_id=v.owner
+ SELECT v.id,v.owner,v.category,v.created_at,v.views FROM videos v JOIN profiles p ON p.user_id=v.owner
  WHERE v.moderation_status='published' AND v.format='short' AND p.status='active' AND v.created_at<=?
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=v.owner) OR (b.blocker_id=v.owner AND b.blocked_id=?))
  ), recent AS (SELECT id FROM visible ORDER BY created_at DESC,id LIMIT 120),
+ topic_rank AS (SELECT id,category,ROW_NUMBER() OVER(PARTITION BY category ORDER BY created_at DESC,id) AS topic_pos FROM visible WHERE category IN (${topicMarks}) AND owner<>?),
+ topic_lane AS (SELECT id FROM topic_rank WHERE topic_pos<=10 ORDER BY topic_pos,category,id LIMIT 40),
  low_rank AS (SELECT id,owner,views,created_at,ROW_NUMBER() OVER(PARTITION BY owner ORDER BY views ASC,created_at DESC,id) AS n FROM visible WHERE views<=100 AND created_at>=? AND owner<>?),
  low AS (SELECT l.id FROM low_rank l WHERE l.n=1 ORDER BY CASE WHEN (SELECT COUNT(*) FROM follows f JOIN profiles fp ON fp.user_id=f.user_id AND fp.status='active' WHERE f.creator_id=l.owner)<=100 THEN 0 ELSE 1 END,FLOOR(l.views/10.0),md5(l.id||?),l.id LIMIT 45),
  hot AS (SELECT v.id FROM visible v JOIN video_daily_views d ON d.video_id=v.id WHERE d.day>=? AND d.day<=? GROUP BY v.id HAVING SUM(d.views)>=3 ORDER BY SUM(d.views) DESC,v.id LIMIT 35),
  followed AS (SELECT v.id FROM visible v JOIN follows f ON f.creator_id=v.owner WHERE f.user_id=? AND ?=1 ORDER BY v.created_at DESC,v.id LIMIT 30)
- SELECT id FROM recent UNION SELECT id FROM low UNION SELECT id FROM hot UNION SELECT id FROM followed`;
- const ids=(await env.DB.prepare(sql).bind(now,viewer,viewer,now-14*day,viewer,String(Math.floor(now/(6*3600000))),start,new Date(now).toISOString().slice(0,10),viewer,profile?.personalized&&profile.status==='active'?1:0).all()).results.map(r=>r.id);
+ SELECT id FROM recent UNION SELECT id FROM low UNION SELECT id FROM hot UNION SELECT id FROM followed UNION SELECT id FROM topic_lane`;
+ const ids=(await env.DB.prepare(sql).bind(now,viewer,viewer,...topics,viewer,now-14*day,viewer,String(Math.floor(now/(6*3600000))),start,new Date(now).toISOString().slice(0,10),viewer,profile?.personalized&&profile.status==='active'?1:0).all()).results.map(r=>r.id);
  if(!ids.length)return [];
- const rows=await getVideos(env,user,null,false,null,230,null,ids);
+ const rows=await getVideos(env,user,null,false,null,270,null,ids);
  const owners=[...new Set(rows.map(v=>v.owner).filter(Boolean))];if(!owners.length)return rows;
  const counts=await env.DB.prepare("SELECT f.creator_id,COUNT(*) AS n FROM follows f JOIN profiles p ON p.user_id=f.user_id AND p.status='active' WHERE f.creator_id IN ("+owners.map(()=>'?').join(',')+') GROUP BY f.creator_id').bind(...owners).all();
  const byOwner=new Map(counts.results.map(r=>[r.creator_id,Number(r.n)||0]));

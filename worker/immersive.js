@@ -66,7 +66,7 @@ function openImmersive(id){
   s.cleanPlayer?.();
   // Keep the active item, immediate next item and already visited items in place.
   if(profile?.personalized&&page==='home'&&feedMode==='recommended'&&i===s.index+1&&s.signals.length){
-   const slots=[];for(let k=i+2;k<pool.length;k++)if(!s.visited.has(pool[k].id))slots.push(k);
+   const slots=[];for(let k=i+2;k<Math.min(pool.length,i+12);k++)if(!s.visited.has(pool[k].id)&&k%4!==3)slots.push(k);
    const original=new Map(slots.map(k=>[pool[k].id,deck.children[k]]));
    const reordered=sessionTail(slots.map(k=>pool[k]),s.signals,true);
    const nodes=Array.from(deck.children);slots.forEach((k,n)=>{pool[k]=reordered[n];nodes[k]=original.get(reordered[n].id)});
