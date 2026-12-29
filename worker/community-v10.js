@@ -59,3 +59,15 @@ async function v10CreatorAchievements(env,user){
  ]);
  const active=p?.status==='active',items=v10Achievements({...v,...f},active);return j({active,items,level:v26Level(items,active),rewards_enabled:false});
 }
+
+function v33TopicIdeas(categories,rows){
+ const counts=new Map(rows.map(r=>[r.category,Math.max(0,Number(r.n)||0)]));
+ return categories.map(category=>({category,count:counts.get(category)||0})).sort((a,b)=>a.count-b.count||a.category.localeCompare(b.category,'pt-BR')).slice(0,4);
+}
+async function v33Opportunities(env,user,now=Date.now()){
+ if(!user)return j({error:'Entre na sua conta.'},401);
+ const start=now-7*86400000;
+ const rows=await env.DB.prepare("SELECT v.category,COUNT(*) AS n FROM videos v JOIN profiles p ON p.user_id=v.owner WHERE "+V10_VISIBLE+" AND "+V10_BLOCK+" AND v.created_at>=? AND v.created_at<=? GROUP BY v.category").bind(user.id,user.id,start,now).all();
+ const week=v10Week(now);
+ return j({topics:v33TopicIdeas(cats,rows.results),challenge:week.challenge,from:start,to:now,scope:'Vídeos curtos publicados e visíveis a você nos últimos sete dias. Volume de oferta, não demanda, tendência ou promessa de alcance.'});
+}

@@ -59,6 +59,7 @@ if(p==='/api/ads'||p.startsWith('/api/ads/')||p==='/api/admin/ads'||p.startsWith
 if(p==='/api/studio/creator-program')return await creatorProgramApi(req,env,user);
 if(p.startsWith('/api/admin/creator-program'))return await creatorProgramAdmin(req,env,user,u);
 if(p==='/api/v15/founder')return await v15Founder(req,env,user);
+if(p==='/api/v33/opportunities'&&method==='GET')return await v33Opportunities(env,user);
 if(p==='/api/v10/community'&&method==='GET')return await v10Community(env,user);
 if(p==='/api/v10/achievements'&&method==='GET')return await v10CreatorAchievements(env,user);
 if(p.startsWith('/api/v19/comments/'))return await v19CreatorComments(req,env,user,u);

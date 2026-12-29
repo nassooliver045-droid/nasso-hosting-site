@@ -1,4 +1,7 @@
 const privacySections={
+ public_samples:"SELECT s.video_id,s.created_at FROM public_video_samples s JOIN videos v ON v.id=s.video_id WHERE v.owner=? ORDER BY s.created_at",
+ invite_code:"SELECT code,created_at FROM creator_invite_codes WHERE user_id=?",
+ invite_received:"SELECT code,registered_at,verified_at FROM creator_invite_attributions WHERE user_id=?",
  beta_presence_daily:'SELECT day AS utc_epoch_day FROM beta_presence_daily WHERE user_id=? ORDER BY day',
  beta_account_access:'SELECT first_seen,last_seen FROM beta_account_access WHERE user_id=?',
  founder_membership:'SELECT joined_at FROM founder_members WHERE user_id=?',

@@ -206,3 +206,21 @@
 
 ## V30 — identidade visual
 - Atualização responsiva em grafite esverdeado e lima: navegação, busca, acesso rápido a notificações, destaque do primeiro vídeo com sua capa real quando disponível ou marca abstrata, feed, cartões e painéis do estúdio. No celular, publicação continua disponível na navegação inferior; acesso rápido a notificações no topo. Mantém conteúdo real, sem exemplos artificiais publicados. Testes de sintaxe e integração com fixtures realizados; navegador local indisponível para validação visual completa. Nenhum serviço pago, vídeo longo, live, cobrança ou alteração de VibePass.
+
+## V31 — amostras públicas voluntárias
+- Somente o autor de vídeo curto publicado e perfil ativo pode autorizar o trecho inicial de até oito segundos sem áudio, com título e nome público. Geração local em FFmpeg, MP4 separado de até 512 KiB, dois por autor e 24 no total (até 12 MiB); arquivo original permanece protegido. Remoção voluntária e automática ao indisponibilizar vídeo/perfil. O trecho público pode ser copiado por terceiros; não conta como reprodução do vídeo inteiro. Nenhuma amostra ativada automaticamente.
+
+## V32 — convites atribuídos
+- Link exclusivo por criador. Novo cadastro público atribuído uma única vez, confirmado após autenticação verificada em até 30 dias. Sem retroatividade, autoindicação, dados pessoais de convidados, créditos ou recompensas.
+
+## V33 — sugestões de criação
+- Contagem de vídeos por categoria nos últimos sete dias, respeitando visibilidade e bloqueios, incluindo categorias sem publicações; informa oferta e não prova demanda. Desafio semanal existente e categoria pré-selecionável.
+
+## V34 — funil de crescimento
+- Coortes de primeiros acessos conhecidos em dias UTC completos, 7/28 dias; perfil, primeiro feed, publicação atual, indicação confirmada e retornos D1/D7 com denominadores elegíveis. Dados anteriores à coleta diária não são reconstruídos; amostras vazias sem percentual.
+
+## V35 — redes e responsividade
+- Proteções da prévia em conexão offline/alterada, leitura de amostra pública limitada e controles móveis ampliados. Sem promessa de redução mensurada de latência.
+
+## V36 — cenários comerciais
+- Simulação local de receita, taxas, custos e divisão hipotética 70/30 do resultado positivo. Sem transação, saldo, pagamento, habilitação comercial, alteração de plano ou vídeo longo.

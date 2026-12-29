@@ -96,3 +96,25 @@ function mountV29Share(){
  $('#v29Copy').onclick=()=>copy(false);$('#v29Link').onclick=()=>copy(true);
  const native=$('#v29Native');if(native)native.onclick=async()=>{const x=current();if(!x)return;try{await navigator.share({title:x.label,text:input.value.trim(),url:x.url});}catch(e){if(e.name!=='AbortError')await copy(false);}};
 }
+
+async function loadV31Samples(){
+ const el=$('#v31Samples');if(!el)return;
+ if(profile?.status!=='active'){el.hidden=true;return;}
+ const options=myVideos.filter(v=>v.owner===me?.id&&v.format==='short'&&v.moderation_status==='published');
+ el.innerHTML='<h2>Amostras públicas</h2><p class="notice">Carregando…</p>';
+ try{const d=await api('/v31/samples');if(!el.isConnected||page!=='studio')return;const active=new Set(d.items.map(x=>x.video_id));
+ el.innerHTML='<h2>Amostras públicas</h2><p>Autorize os primeiros 8 segundos sem áudio de um vídeo, com título e @perfil visíveis sem login. O vídeo completo continua protegido. A amostra pode ser copiada por terceiros; retire o acesso quando quiser. Limite: '+d.limit+' por criador.</p>'+(options.length?'<div class="v31-list">'+options.map(v=>'<div class="v31-row"><div><strong>'+esc(v.title)+'</strong><small>'+(active.has(v.id)?'Amostra pública ativa':'Somente usuários autenticados')+'</small></div><button class="ghost" data-v31-id="'+esc(v.id)+'" data-v31-action="'+(active.has(v.id)?'delete':'enable')+'">'+(active.has(v.id)?'Retirar amostra':'Gerar amostra pública')+'</button></div>').join('')+'</div>':'<p class="notice">Publique um vídeo curto para habilitar esta opção.</p>')+'<p id="v31Status" role="status" class="notice"></p>';
+ el.onclick=async e=>{const b=e.target.closest('[data-v31-action]');if(!b||el.dataset.busy)return;const id=b.dataset.v31Id,remove=b.dataset.v31Action==='delete';if(!remove&&!confirm('Autoriza que os primeiros 8 segundos sem áudio, o título e o @perfil deste vídeo sejam acessíveis sem login? Não publique material privado ou sem autorização.'))return;
+ el.dataset.busy='1';b.disabled=true;$('#v31Status').textContent=remove?'Retirando amostra…':'Preparando amostra. Aguarde até um minuto…';
+ try{await api('/v31/samples/'+encodeURIComponent(id),remove?{method:'DELETE'}:{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true})});toast(remove?'Amostra retirada.':'Amostra criada. Compartilhe o link do vídeo.');if(el.isConnected)await loadV31Samples();}catch(err){if(el.isConnected)$('#v31Status').textContent=err.message;}finally{delete el.dataset.busy;b.disabled=false;}};
+ }catch(e){if(el.isConnected)el.innerHTML='<h2>Amostras públicas</h2><p class="notice">'+esc(e.message)+'</p>';}
+}
+async function loadV32Referrals(){
+ const el=$('#v32Referrals');if(!el)return;if(profile?.status!=='active'){el.hidden=true;return;}
+ el.innerHTML='<h2>Meu convite</h2><p class="notice">Consultando…</p>';
+ try{const d=await api('/v32/referrals');if(!el.isConnected||page!=='studio')return;const url=d.code?location.origin+'/?ref='+encodeURIComponent(d.code):'';
+ el.innerHTML='<h2>Meu convite</h2><p>Convide novos usuários. A contagem só considera contas novas que confirmaram o e-mail e entraram. Não gera recompensas, e os dados dos convidados não são exibidos.</p><div class="v32-stats"><div><b>'+formatMetric(d.verified)+'</b><small>Contas verificadas</small></div><div><b>'+formatMetric(d.active_profiles)+'</b><small>Com perfil ativo</small></div></div>'+(url?'<label class="field">Seu link<input id="v32Link" readonly value="'+esc(url)+'"></label><button class="primary" id="v32Copy">Copiar convite</button>':'<button class="primary" id="v32Create">Gerar meu link</button>')+'<p class="notice" id="v32Status" role="status"></p>';
+ if(url)$('#v32Copy').onclick=async()=>{const message='Conheça o Vértice! Crie sua conta grátis por meu convite: '+url;try{await navigator.clipboard.writeText(message);$('#v32Status').textContent='Convite copiado.'}catch{prompt('Copie seu convite:',message)}};
+ else $('#v32Create').onclick=async e=>{e.currentTarget.disabled=true;try{await api('/v32/referrals',{method:'POST'});if(el.isConnected)await loadV32Referrals();}catch(err){if(el.isConnected)$('#v32Status').textContent=err.message;}finally{if($('#v32Create'))$('#v32Create').disabled=false}};
+ }catch(e){if(el.isConnected)el.innerHTML='<h2>Meu convite</h2><p class="notice">'+esc(e.message)+'</p>';}
+}

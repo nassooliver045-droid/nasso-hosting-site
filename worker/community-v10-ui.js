@@ -33,3 +33,11 @@ function v10ProgramRoadmap(p){
  if(!suggestions.length)suggestions.push(r.review_status==='approved_pilot'?'Você está aprovado para o piloto sem pagamentos.':r.review_status==='pending'?'Acompanhe a revisão manual.':'Consulte a situação da sua pré-inscrição.');
  return '<section class="v10-section v10-roadmap"><div class="sechead"><h3>Seu próximo passo</h3><span class="v10-label">'+r.criteria_met+'/'+r.criteria_total+' critérios</span></div><ul>'+suggestions.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="row"><button class="ghost" data-page="studio">Ver conquistas e metas</button><button class="ghost" data-page="community">Desafios da comunidade</button></div><p class="notice">Receita e pagamentos ainda indisponíveis. Nenhuma visualização tem valor monetário definido.</p></section>';
 }
+
+async function loadV33Opportunities(){
+ const el=$('#v33Opportunities');if(!el)return;
+ try{const d=await api('/v33/opportunities');if(!el.isConnected||page!=='studio')return;
+ el.innerHTML='<div class="sechead"><h2>Oportunidades de criação</h2><button class="ghost" data-page="community">Comunidade</button></div><p class="notice">'+esc(d.scope)+'</p><div class="v33-ideas">'+d.topics.map(t=>'<article><strong>'+esc(t.category)+'</strong><small>'+formatMetric(t.count)+' vídeo(s) na janela</small><button class="ghost" data-v33-category="'+esc(t.category)+'">Criar sobre o assunto</button></article>').join('')+'</div><div class="v33-challenge"><div><strong>'+esc(d.challenge.title)+'</strong><p>'+esc(d.challenge.body)+' #'+esc(d.challenge.tag)+'</p></div><button class="primary" data-challenge="'+esc(d.challenge.tag)+'">Participar</button></div>';
+ }catch(e){if(el.isConnected)el.innerHTML='<p class="notice">'+esc(e.message)+'</p><button class="ghost" data-v33-retry>Tentar novamente</button>';}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-v33-category],[data-v33-retry]');if(!b)return;if(b.hasAttribute('data-v33-retry'))return loadV33Opportunities();const category=b.dataset.v33Category;if(!cats.includes(category))return;document.querySelector('#upload').click();if($('#uploadDialog').open)$('#category').value=category;});

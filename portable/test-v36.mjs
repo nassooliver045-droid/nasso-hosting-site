@@ -1,0 +1,3 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+const html=fs.readFileSync('worker/commercial-v16.html','utf8'),s=html.slice(html.indexOf('function v36Scenario'),html.indexOf('function renderV36'));const f=new Function(s+';return v36Scenario')();
+assert.deepEqual(f(10000,1000,3000),{net:9000,creator:6300,platform:2700,cost:3000,remainder:-300});assert.equal(f(100,101,0),null);assert.equal(f(0,0,0).remainder,0);assert.equal(f(null,0,0),null);assert(html.includes("Nada é gravado, cobrado ou transferido"));new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);console.log('PASS V36: hypothetical cent-based budget, split and negative result, input validation, no real transaction.');
