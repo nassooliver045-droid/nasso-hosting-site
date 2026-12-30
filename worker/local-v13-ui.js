@@ -6,7 +6,7 @@ function v13DB(){
  v13DBPromise=new Promise((resolve,reject)=>{
   if(!window.indexedDB)return reject(Error('Armazenamento local indisponível.'));
   const r=indexedDB.open('vertice-local-v13',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('items'))r.result.createObjectStore('items',{keyPath:'key'});};
-  r.onsuccess=()=>{r.result.onversionchange=()=>{r.result.close();v13DBPromise=null;};resolve(r.result);};r.onerror=()=>reject(r.error||Error('Armazenamento indisponível.'));r.onblocked=()=>reject(Error('Feche outras abas do Vértice e tente novamente.'));
+  r.onsuccess=()=>{r.result.onversionchange=()=>{r.result.close();v13DBPromise=null;};resolve(r.result);};r.onerror=()=>reject(r.error||Error('Armazenamento indisponível.'));r.onblocked=()=>reject(Error('Feche outras abas do YourClips e tente novamente.'));
  }).catch(e=>{v13DBPromise=null;throw e;});return v13DBPromise;
 }
 async function v13Local(kind,action,value=null,owner=v13Owner(),expected=null){

@@ -4,7 +4,7 @@ function v40CommunityGoals(c){
  return '<div class="v42-goal"><h3>Meta coletiva da semana</h3>'+goals.map(g=>'<div><strong>'+esc(g.label)+'</strong> · '+formatMetric(g.n)+' / '+g.target+'<progress aria-label="'+esc(g.label)+'" value="'+Math.min(g.target,Number(g.n)||0)+'" max="'+g.target+'"></progress></div>').join('')+'<small>Contagem da seleção visível a você. Metas simbólicas, sem prêmio.</small></div>';
 }
 function v10Date(day){return day?day.split('-').reverse().join('/'):'';}
-function v10CommunityLink(){return '<section class="v10-community-link"><div><h2>Comunidade Vértice</h2><p>Conheça os destaques da semana e participe do desafio atual.</p></div><button class="primary" data-page="community">Ver comunidade</button></section>';}
+function v10CommunityLink(){return '<section class="v10-community-link"><div><h2>Comunidade YourClips</h2><p>Conheça os destaques da semana e participe do desafio atual.</p></div><button class="primary" data-page="community">Ver comunidade</button></section>';}
 async function loadV10Community(){
  const slot=$('#v10Community');if(!slot)return;
  const seq=++v10CommunitySeq;slot.innerHTML='<p class="notice" role="status">Carregando comunidade…</p>';

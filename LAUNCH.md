@@ -260,3 +260,6 @@
 
 ## V48 — preparação de monetização
 - Relatório local exportável de metas provisórias, lacunas e estado de revisão, sem dados bancários nem autorização financeira. Nenhuma mudança de plano, novos serviços, abertura de vídeos longos ou VibePass.
+
+## V49 — marca YourClips
+- Nova identidade pública, ícones e manifesto do app instalável, páginas públicas, textos da interface, notificações e painéis. Mantidos os mesmos endereços, identificadores técnicos, contas, dados e limites de beta. Sem domínio novo ou alterações financeiras. O nome comercial não substitui o responsável legal.

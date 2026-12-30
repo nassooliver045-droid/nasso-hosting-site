@@ -10,7 +10,7 @@ function cleanAvatarV7(encoded,width=256,height=256,maxBytes=60000){
   const len=(input[i]<<8)|input[i+1],end=i+len;if(len<2||end>input.length-2)throw Error('JPEG inválido.');
   // Only baseline JPEG from canvas, no EXIF, ICC, comments or embedded thumbnails.
   if(marker===192){if(dimensions||len<8)throw Error('JPEG inválido.');const h=(input[i+3]<<8)|input[i+4],w=(input[i+5]<<8)|input[i+6];if(w!==width||h!==height||input[i+2]!==8)throw Error('A imagem precisa ter '+width+' × '+height+' pixels.');dimensions=true;}
-  else if([193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))throw Error('Exporte a foto pelo editor do Vértice.');
+  else if([193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))throw Error('Exporte a foto pelo editor do YourClips.');
   if(marker===218){if(!dimensions)throw Error('JPEG inválido.');for(let p=end;p<input.length-2;p++){if(input[p]!==255)continue;const next=input[++p];if(next!==0&&!(next>=208&&next<=215))throw Error('JPEG inválido.');}pieces.push(input.slice(start));scan=true;break;}
   if([192,196,219,221].includes(marker))pieces.push(input.slice(start,end));
   else if(!((marker>=224&&marker<=239)||marker===254))throw Error('JPEG inválido.');
