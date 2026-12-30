@@ -92,10 +92,19 @@ async function v13PrepareUpload(file,params,cover,session){
  if(session!==editor||!tn('uploadDialog').open||owner!==v13Owner())return;
  v13SendUpload(r);
 }
+function v52UploadProgress(loaded,total,elapsed){
+ if(!Number.isFinite(total)||total<=0||!Number.isFinite(loaded))return {percent:0,label:'Enviando arquivo…'};
+ const percent=Math.max(0,Math.min(100,Math.floor(loaded/total*100)));
+ if(loaded>=total)return {percent:100,label:'Arquivo enviado. Validando e salvando…'};
+ const remaining=loaded>0&&elapsed>=2000?Math.ceil((total-loaded)*elapsed/loaded/1000):null;
+ return {percent,label:'Enviando '+percent+'%'+(remaining!==null&&remaining>0&&remaining<=3600?' · cerca de '+(remaining>=60?Math.ceil(remaining/60)+' min':remaining+' s')+' para concluir a transferência':'')};
+}
 function v13SendUpload(r){
  if(!v13ValidPending(r)||activeUpload||!tn('uploadDialog').open)return;
+ if(navigator.onLine===false){v13PendingUI('Sem conexão. O envio continua pendente; verifique ou tente novamente quando a rede voltar.');return;}
  editorSetBusy(true);const xhr=new XMLHttpRequest();activeUpload=xhr;xhr.open('PUT','/api/upload?'+r.params);xhr.timeout=180000;xhr.setRequestHeader('Content-Type',r.file.type||'video/mp4');tn('publishBtn').textContent='Enviando…';tn('progress').classList.remove('hidden');tn('uploadStatus').textContent='Enviando arquivo…';v13PendingUI('Envio em andamento. A confirmação usa o mesmo identificador.');
- xhr.upload.onprogress=e=>{if(e.lengthComputable&&activeUpload===xhr){const n=Math.round(e.loaded/e.total*100);tn('progress').querySelector('div').style.width=n+'%';tn('uploadStatus').textContent=n===100?'Arquivo enviado. Validando e salvando…':'Enviando '+n+'%';}};
+ const started=Date.now();tn('progress').setAttribute('aria-valuenow','0');tn('progress').querySelector('div').style.width='0%';
+ xhr.upload.onprogress=e=>{if(e.lengthComputable&&activeUpload===xhr){const p=v52UploadProgress(e.loaded,e.total,Date.now()-started);tn('progress').querySelector('div').style.width=p.percent+'%';tn('progress').setAttribute('aria-valuenow',String(p.percent));tn('uploadStatus').textContent=p.label;}};
  const reset=()=>{if(activeUpload!==xhr)return false;activeUpload=null;editorSetBusy(false);tn('publishBtn').textContent='Publicar vídeo';tn('progress').classList.add('hidden');return true;};
  const uncertain=()=>{if(!reset())return;tn('uploadStatus').textContent='Conexão interrompida ou tempo esgotado. Use Verificar envio ou Tentar novamente; não crie outro envio.';v13PendingUI('Ainda não confirmado. A retomada reenvia o arquivo inteiro com o mesmo identificador, se necessário.');};
  xhr.onload=async()=>{if(!reset())return;let data={};try{data=JSON.parse(xhr.responseText)}catch{}

@@ -269,3 +269,9 @@
 
 ## V51 — logo escolhida pelo usuário
 - Substituição do monograma pelo símbolo de movimento da opção 1. Novos endereços para ícones, antigos mantidos como aliases. Nenhuma alteração de dados, autenticação, finanças ou permissões.
+
+## V52 — aprimoramento integrado
+- Feed mostra atualidade da última seleção, preserva conteúdo carregado em falhas e evita requisições offline; busca cancela solicitações antigas e limita espera. Leituras sem sinal explícito têm prazo, sem reenvio automático de alterações.
+- Conversas preservam até 20 rascunhos em memória por aba, evitam consultas sobrepostas em segundo plano e suspendem atualização sem conexão.
+- Estúdio: estados filtráveis e busca das próprias publicações, com contagens reais. Creator Program mostra a meta proporcionalmente mais próxima, sem habilitar receitas. Administração: alertas de armazenamento, erros, cotas e reservas antigas; recomendações somente manuais. Layout responsivo e preferência de movimento reduzido. Sem mudanças de dados, planos, pagamentos ou vídeos longos.
+- Upload: estimativa aproximada do tempo restante de transferência após amostra suficiente, barra acessível e pausa de novas tentativas offline. Reprodução evita repetir carregamento sem rede. Exportação pessoal interrompe consultas se fechada e rejeita cursores inválidos.
