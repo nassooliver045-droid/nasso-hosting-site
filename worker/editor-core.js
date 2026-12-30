@@ -64,3 +64,15 @@ function v11BufferedRatio(ranges,duration,current){
 }
 
 function v11CaptionStyle(value){return ['normal','contrast','large'].includes(value)?value:'normal';}
+
+// V43: local framing presets, shared between preview and final export.
+function v43FrameDimensions(w,h,quality,frame){
+ if(!['vertical','square','horizontal'].includes(frame))return exportDimensions(w,h,quality);
+ const edge=quality==='360'?360:quality==='540'?540:720;
+ return frame==='vertical'?{width:edge,height:Math.floor(edge*16/9/2)*2}:frame==='horizontal'?{width:Math.floor(edge*16/9/2)*2,height:edge}:{width:edge,height:edge};
+}
+function v43FrameRect(sw,sh,dw,dh,fit){
+ if(![sw,sh,dw,dh].every(n=>Number.isFinite(n)&&n>0))throw Error('Dimensões inválidas.');
+ const scale=(fit==='cover'?Math.max:Math.min)(dw/sw,dh/sh),w=sw*scale,h=sh*scale;
+ return {x:(dw-w)/2,y:(dh-h)/2,w,h};
+}

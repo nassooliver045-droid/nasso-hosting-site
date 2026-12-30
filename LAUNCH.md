@@ -242,3 +242,21 @@
 
 ## V42 — proteção adicional
 - Supressão atômica de comentários com texto normalizado idêntico na mesma conta/vídeo/janela fixa de cinco minutos; novo índice sem backfill. Até 600 tentativas válidas de registro de visualização por conta/dia UTC, após verificação do token, além de deduplicação e limites existentes. Não prova que visualizações são humanas nem bloqueia automaticamente contas.
+
+## V43 — editor local
+- Formatos de enquadramento 9:16, 1:1, 16:9 e original, encaixe integral ou preenchimento por recorte central. Geometria compartilhada por prévia e exportação local. Não amplia o limite de duração de vídeos publicados.
+
+## V44 — moderação
+- Fila administrativa com contagem real de denúncias abertas, prioridade por categoria, idade superior a 24h, denúncia mais antiga e filtro por tipo. Nenhuma ação de moderação automática ou mudança na autorização de administrador.
+
+## V45 — rascunho de legendas
+- Geração local experimental da transcrição em português com SpeechRecognition, exclusivamente quando a API de reconhecimento no dispositivo e o pacote pt-BR estiverem disponíveis. Usa uma faixa do arquivo escolhido, não chama getUserMedia; negar qualquer pedido de microfone. Não faz upload ao serviço de transcrição. Alternativa: colar texto e gerar tempos aproximados WebVTT por tamanho dos blocos. Revisão e salvamento manual obrigatórios; não é sincronização precisa nem suporte universal. API real do navegador ainda não testada de ponta a ponta.
+
+## V46 — distribuição
+- Oportunidades adicionais nas posições 2 e 10 para candidatos frescos, de baixo alcance e pequenos criadores ainda não selecionados, quando disponíveis. Preserva restrições de visibilidade, descarte, diversidade e opt-out; não promete aumento de alcance.
+
+## V47 — central de anúncios
+- Indicadores de revisão, aprovação e taxa de cliques com dados reais do piloto entre as campanhas listadas, filtro por status e CSV seguro (sem fórmulas originadas em texto). Sem cobranças, saldo ou pagamentos.
+
+## V48 — preparação de monetização
+- Relatório local exportável de metas provisórias, lacunas e estado de revisão, sem dados bancários nem autorização financeira. Nenhuma mudança de plano, novos serviços, abertura de vídeos longos ou VibePass.

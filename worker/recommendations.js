@@ -53,12 +53,13 @@ function rankVideos(videos, profile, history, likedTopics, now=Date.now(), reten
  // Reserve one in four early slots for an unfamiliar low-reach video when
  // eligible alternatives exist, then keep ordinary ranking/diversity.
  while(pending.length){
-  const discoverySlot=result.length%4===3,noveltySlot=use&&seen.size>0&&result.length<30&&result.length%6===5;
+  const discoverySlot=result.length%4===3,launchSlot=result.length===1||result.length===9,noveltySlot=use&&seen.size>0&&result.length<30&&result.length%6===5;
   const last=result.slice(-2);
   // Hard creator diversity when alternatives exist, including exploration slots.
   const avoidRepeat=last.length===2&&last[0].owner===last[1].owner&&pending.some(x=>x.v.owner!==last[0].owner);
   let eligible=pending.filter(x=>!avoidRepeat||x.v.owner!==last[0].owner);
   const unfamiliar=x=>x.discovery&&!counts.has(x.v.owner);
+  if(launchSlot&&!discoverySlot){const launch=eligible.filter(x=>unfamiliar(x)&&x.fresh&&x.lowReach&&x.small);if(launch.length)eligible=launch;}
   if(discoverySlot){
    const low=eligible.filter(x=>unfamiliar(x)&&x.lowReach);
    const small=low.filter(x=>x.small);
