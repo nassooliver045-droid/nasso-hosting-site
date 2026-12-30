@@ -15,7 +15,7 @@ function v47Refresh(){
  const value=$('v47Filter').value;document.querySelectorAll('#items article[data-v47-status]').forEach(row=>row.hidden=!!value&&row.dataset.v47Status!==value);
  $('v47Download').disabled=!items.length;
 }
-$('v47Filter').onchange=v47Refresh;$('v47Download').onclick=()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+v47Csv(items)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='vertice-campanhas-piloto.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('v47Filter').onchange=v47Refresh;$('v47Download').onclick=()=>{const u=URL.createObjectURL(new Blob(['\ufeff'+v47Csv(items)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='yourclips-campanhas-piloto.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
 function msg(t){$('status').textContent=t}
 if(admin){$('financeLink').href='/admin/finance-lab';$('financeLink').textContent='Revisão financeira fictícia';$('back').href='/admin';$('back').textContent='← Administração';$('intro').textContent='Revise o conteúdo antes da exibição voluntária. Nenhuma decisão autoriza cobrança ou pagamentos.';$('create').hidden=true;$('test').hidden=true;$('listTitle').textContent='Revisão de campanhas';document.querySelector('.layout').style.gridTemplateColumns='1fr'}

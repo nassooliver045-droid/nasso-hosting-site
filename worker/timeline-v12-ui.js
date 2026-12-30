@@ -182,7 +182,7 @@ async function v12Run(exportFile){
    const elapsed=(stopped-started)/1000;
    if(elapsed>179.5||Math.abs(elapsed-plan.total)>2)throw Error('A duração exportada ficou instável. Tente novamente.');
    const fixed=repairWebmDuration(await new Blob(chunks,{type:'video/webm'}).arrayBuffer(),elapsed);if(!alive())throw Error('Montagem cancelada.');if(fixed.length>40*1024*1024)throw Error('O arquivo ultrapassou 40 MB.');
-   result=new File([fixed],'vertice-montagem.webm',{type:'video/webm'});
+   result=new File([fixed],'yourclips-montagem.webm',{type:'video/webm'});
   }else{progress(plan.total);v12Status('Prévia concluída. Exporte para usar a montagem na publicação.');}
  }catch(e){session.controller.abort();if(v12Project===project)v12Status(session.error||e.message);}
  finally{

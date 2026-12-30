@@ -57,6 +57,6 @@ async function exportEdited(s,p,progress){
   const elapsed=(stopped-started)/1000;if(elapsed>180.01||Math.abs(elapsed-p.outputDuration)>2)throw Error('A reprodução ficou instável. Tente novamente com a janela ativa.');
   const repaired=repairWebmDuration(await output.arrayBuffer(),elapsed);
   if(repaired.length>40*1024*1024)throw Error('O vídeo editado ultrapassou 40 MB.');
-  return new File([repaired],'vertice-editado.webm',{type:'video/webm'});
+  return new File([repaired],'yourclips-editado.webm',{type:'video/webm'});
  }finally{clearTimeout(timer);cancelAnimationFrame(frame);video.pause();video.removeAttribute('src');video.load();stream.getTracks().forEach(t=>t.stop());if(rec?.state==='recording')rec.stop();try{source?.disconnect();await audioCtx?.close()}catch{}}
 }

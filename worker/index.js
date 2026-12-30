@@ -108,7 +108,7 @@ if(p==='/api/profile'&&method==='PUT'){
  if(!user)return j({error:'Entre na sua conta.'},401);
  if((await profileOf(env,user.id))?.status==='suspended')return j({error:'Sua conta está suspensa.'},403);
  const body=await req.json(),handle=safe(body.handle).toLowerCase(),name=safe(body.display_name),bio=safe(body.bio);
- if(!/^[a-z0-9_.]{3,24}$/.test(handle)||['admin','vertice','suporte','support','moderador','oficial'].includes(handle))return j({error:'Use um nome de usuário disponível com 3 a 24 caracteres (letras, números, ponto ou sublinhado).'},400);
+ if(!/^[a-z0-9_.]{3,24}$/.test(handle)||['admin','vertice','yourclips','suporte','support','moderador','oficial'].includes(handle))return j({error:'Use um nome de usuário disponível com 3 a 24 caracteres (letras, números, ponto ou sublinhado).'},400);
  if(name.length<2||name.length>50||bio.length>160)return j({error:'Nome de 2 a 50 caracteres e bio de até 160.'},400);
  const interests=Array.isArray(body.interests)?[...new Set(body.interests.filter(x=>cats.includes(x)))].slice(0,8):[];
  const personalized=body.personalized===true?1:0;

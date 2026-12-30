@@ -1,4 +1,4 @@
-# Vértice — beta independente
+# YourClips — beta independente
 Use Node 24, Render Web Service Free, npm install && npm run build:render, npm run start:render.
 Banco: projeto Neon separado; PostgreSQL, migrações em postgres/.
 Vídeos: bucket privado Neon Object Storage, limite conservador de 4 GB por beta, máximo por upload e duração definidos no worker.
@@ -9,12 +9,12 @@ Não copie a base de dados do ambiente original. Nunca publique segredos. Não u
 Plano Free tem limites de uso e pode suspender/iniciar lentamente; não é infraestrutura de produção em escala.
 A autenticação e os uploads precisam ser validados ponta a ponta antes de liberar convites adicionais.
 
-### Mercado Pago — homologação do Vértice, exclusivamente administrativa
+### Mercado Pago — homologação do YourClips, exclusivamente administrativa
 
 O painel `/admin/mp-sandbox` fica bloqueado por padrão. Não reutilize nenhuma
 credencial do VibePass, nem do ambiente Produção. Crie uma aplicação exclusiva
-Vértice Ads com Checkout Pro (Orders) no portal do Mercado Pago e selecione
-**Teste**. Configure no serviço Render do Vértice, pelo painel privado de
+YourClips Ads com Checkout Pro (Orders) no portal do Mercado Pago e selecione
+**Teste**. Configure no serviço Render do YourClips, pelo painel privado de
 variáveis de ambiente:
 
 - `VERTICE_MP_TEST_TOKEN`: Access Token do ambiente Teste (secreto; jamais no Git ou no chat).

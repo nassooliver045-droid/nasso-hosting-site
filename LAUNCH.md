@@ -1,4 +1,4 @@
-# Vértice — preparação da beta
+# YourClips — preparação da beta
 **Estado:** beta gratuita aberta a adultos, exclusivamente vídeos curtos (180 s, 40 MB). Render Free, Neon Postgres, bucket privado e autenticação Neon Auth por e-mail/senha e OTP. A versão original permanece isolada. Não há aplicativo nativo publicado.
 ## Limites de proteção nesta etapa
 - Cadastro público aberto, sem limite fixo de inscritos. Verificação de e-mail e declaração de idade (18+) e aceite obrigatório. Convites anteriores são preservados; a administração pode pausar novos cadastros.
@@ -43,14 +43,14 @@
 - Métricas do próprio criador: visualizações por dia, ranking de vídeos pelo período, interações por 100 visualizações acumuladas (não é percentual de pessoas e pode superar 100), retenção média estimada geral e por vídeo apenas quando existem pelo menos cinco contas distintas com personalização ativada. Não retorna identificação de espectadores.
 - Metas particulares salvas por conta e período de 7/28 dias para visualizações e seguidores atuais. Zero desativa a meta. Metas e agregados de crescimento incluídos na exportação de dados; incluir as novas tabelas no processo administrativo de exclusão integral da conta.
 - Monetização não disponível: sem cobranças, anúncios pagos, saldo fictício, repasses ou contratos financeiros. Futuras fases exigem receita comprovada, regras e revisão operacional antes de qualquer pagamento.
-## Vértice Creator Program — pré-inscrição
+## YourClips Creator Program — pré-inscrição
 - Criadores com perfil ativo podem manifestar interesse, com declaração de idade mínima de 18 anos, direitos de conteúdo, não manipulação de métricas e ciência de que não existe pagamento. A declaração não é verificação de identidade.
 - Critérios provisórios para aprovação manual no piloto: 5 vídeos curtos publicados e disponíveis, 25 seguidores com perfil ativo, 250 visualizações registradas nos últimos 28 dias. A aprovação não constitui oferta, contrato ou garantia financeira. As metas não são requisitos definitivos de monetização.
 - Painel privado /admin/creators: fila de pré-inscrições, critérios reais, decisões justificadas e histórico exportável pelo criador. Alertas preliminares e agregados sobre concentração e visualizações próprias nos registros disponíveis das últimas 48 horas (amostra parcial, não prova de fraude). Nenhum alerta gera punição automática.
 - Receita, saldo, cobrança, carteira, lançamento contábil e pagamentos reais permanecem indisponíveis. Simulador privado de divisão 70/30 sobre receita líquida hipotética, sem gravação ou transferência. Não há integração financeira nesta etapa.
 - Antes de ativar monetização: validar receita efetivamente recebida, critérios e contratos revisados, identidade/idade, direitos, retenções aplicáveis, provedor de pagamentos, reconciliação, proteção contra fraude e processo de contestação; aprovar os custos. Incluir as tabelas de pré-inscrição e revisões na exclusão administrativa de contas.
 ## Abertura gradual e apresentação pública
-- Página /conheca apresenta o projeto sob a marca provisória Vértice Labs, sem acesso público ao feed, contas, arquivos ou mensagens. Usuários sem sessão que abrem a raiz são direcionados à apresentação.
+- Página /conheca apresenta o projeto sob a marca provisória YourClips, sem acesso público ao feed, contas, arquivos ou mensagens. Usuários sem sessão que abrem a raiz são direcionados à apresentação.
 - Administração /admin/invites: autorizar manualmente e-mails de adultos que concordaram em participar; preservar os e-mails já autorizados na configuração original. Sem limite fixo de e-mails; decisões administrativas continuam serializadas em PostgreSQL. E-mails aprovados passam pela verificação normal do Neon Auth. Não há envio automático de e-mail nem autorização por mero pedido.
 - Lista de interesse /convite (legada) redireciona ao cadastro enquanto a beta está aberta. Quando o cadastro público está pausado, a fila antiga pode ser usada. Permite até 100 registros de interesse e tem limite global de 12 solicitações por minuto; nunca cria conta ou libera vaga automaticamente. Só deve ser aberta após identificação do responsável real e revisão das informações, política de privacidade, regras de idade e capacidade operacional. Marca provisória não substitui identidade legal. O proprietário deve confirmar pessoalmente consentimento/idade antes de aprovar um pedido. Remoção de solicitações via atendimento manual.
 - Monitor do administrador inclui convites dinâmicos. Continuam 40 MB por vídeo, 200 MB/conta, 3 GB para vídeos, duas transferências simultâneas, cadastro geral aberto, sem plano pago ou monetização real. Medir capacidade antes de ampliar.
@@ -61,21 +61,21 @@
 - Formulário /feedback restrito à beta autenticada: problema técnico, ideia ou experiência, de 10 a 1000 caracteres, até 3 envios por 24 horas por conta; visualização pelo autor e pelo administrador, que marca analisada/planejada. Não inclui dados de terceiros; administrador deve tratar eventuais solicitações de exclusão e incluir novas tabelas na exclusão da conta.
 - Manter cadastro aberto, hospedagem gratuita e monitorar capacidade; pausar novos cadastros se necessário. Priorizar correções e funcionalidades a partir da experiência dos primeiros participantes.
 
-## Vértice V3 — interface e confiabilidade
+## YourClips V3 — interface e confiabilidade
 - Identidade visual grafite e verde, navegação e cartões responsivos, contadores reais de visualizações/curtidas, nova apresentação e telas de autenticação. No celular, a abertura do feed imersivo passa a ser voluntária.
 - Renderização em lotes de 18 cartões no feed e Explorar, sobre a lista existente (até 200 candidatos; não é paginação de banco). O modo opcional de economia desativa prévias automáticas dos cartões, não a reprodução voluntária. A preferência fica no navegador; não guarda dados de conta.
 - Feedback de carregamento, ausência de vídeos reais, falha de atualização com preservação da lista anterior, aviso offline e atualização ao reconectar. Requisições de feed mais antigas não podem sobrescrever a atualização mais recente.
 - Consulta direta de vídeo compartilhado fora do conjunto atual, para contas autenticadas; aplica as mesmas regras de publicação, perfil ativo, formato e bloqueios. Sem acesso anônimo aos vídeos.
 - Sem alterações em banco, cotas, cadastro público, moderação, pagamentos ou infraestrutura. Testes de API e sintaxe com dados sintéticos; testar interface autenticada e dispositivos reais.
 
-## Vértice V4 — descoberta e preparação de monetização
+## YourClips V4 — descoberta e preparação de monetização
 - Ranking inicial: a cada quatro posições, se houver alternativa elegível, oportunidade para um autor ainda não exibido e um vídeo de até 100 visualizações publicado nos últimos 14 dias; se não houver, descoberta normal. Evita três vídeos seguidos do mesmo autor quando há alternativa compatível. Personalização continua opcional; a ordenação adaptativa da sessão pode variar. Não há promessa de alcance.
 - Aba Novos talentos: até 30 vídeos reais, um por autor, até 100 visualizações registradas, publicação nos últimos 14 dias, da lista limitada (até 200 candidatos) já filtrada por moderação/bloqueios. Exclui vídeos próprios; quando personalização está ativa respeita a opção de não interesse. Não é classificação por seguidores nem prova de que sejam contas novas. Resultados podem ser vazios; sem conteúdo inventado.
 - Área Monetização independente do carregamento de analytics, acessível pelo menu, conta e estúdio. Metas reais pré-existentes (5 vídeos publicados, 25 seguidores ativos, 250 visualizações registradas em 28 dias), metas restantes, status da pré-inscrição e etapas. Critérios provisórios, revisão manual e declarações existentes preservadas.
 - Simulador de divisão 70/30 sobre valor líquido hipotético, em centavos, sem persistência, sem CPM projetado, faturamento, saldo ou pagamento. Painel de administração mostra totais reais por status de pré-inscrição, independentemente do limite de 50 itens da fila. Nenhum contrato nem política de repasse vigente.
 - Sem mudança de esquema ou de infraestrutura, sem cobranças, sem dados novos, sem alteração de cotas ou acesso público. Testes sintéticos de ordenação, descoberta, privacidade, status reais de API com banco simulado, simulação de divisão e sintaxe. Impacto sobre retenção e criação ainda precisa de dados reais.
 
-## Vértice V5 — desempenho e estabilidade
+## YourClips V5 — desempenho e estabilidade
 - Reprodução portátil: GET de mídia reutiliza tamanho e tipo MIME imutáveis do registro de upload validado, evitando HEAD S3 a cada faixa. Faixas únicas e limites inteiros são validados; resposta do bucket é conferida quando informa comprimento/faixa. HEAD explícito confirma existência do objeto. Acesso autenticado, moderação e bloqueios continuam verificados antes da mídia, sem cache público ou conteúdo privado persistido no navegador.
 - Prévia de cartões extraída localmente para um quadro estático (canvas), no máximo 2 carregamentos simultâneos, cancelados fora da área visível ou ao atualizar a página. Economia de dados e conexões 2G desativam prévias. Pode mostrar cartão sem quadro se falhar ou expirar. Não é CDN de miniaturas nem promessa de economia de banda medida.
 - Limites temporários por instância: 12 streams de mídia (4 por conta), 6 consultas de feed/busca (2 por conta), 2 envios (1 por conta). Resposta 429 com Retry-After quando ocupado; liberação em finally inclusive em falhas; nenhuma mudança no número de inscritos. Verificações de sessão simultâneas com o mesmo cookie são agrupadas apenas enquanto em andamento, sem cache de autorização ou persistência. Monitor administrativo exibe utilização, pico e rejeições desde o último restart.
@@ -83,21 +83,21 @@
 - Exportação local opcional com 360p (economia), 540p (equilíbrio), 720p (qualidade) ou automático. Mantém proporção, dimensões pares, não aumenta resolução original; resolução e bitrate limitados. WebM/VP8/Opus via MediaRecorder em navegador compatível. Quando a opção automática apenas comprime, mantém original menor dentro do limite. Não é streaming adaptativo/HLS; vídeo publicado continua em uma única resolução. Reprodução lenta oferece tentativa manual de retomar do ponto aproximado, sem insistir automaticamente.
 - Sem alterações em registros, schema, hospedagem, configuração de monetização ou cotas. Testes unitários/simulados de concorrência, faixas, controle de acesso, leitura limitada e perfis de resolução; reprodução e exportação reais devem ser validadas em navegadores/dispositivos e storage de produção, assim como impacto de desempenho em carga real.
 
-### Vértice V6 — Social e Estúdio
+### YourClips V6 — Social e Estúdio
 - Republicações referenciam o vídeo original e aparecem no perfil e na área Seguindo. Playlists de vídeos próprios, com 12 listas e até 60 itens por lista. Visibilidade de conteúdo/moderação/bloqueios aplicada novamente a cada leitura.
 - Mensagens e notificações preservam regras existentes; filtros de não lidas/interações/mensagens adicionados. Respostas em vídeo vinculadas a comentários raiz de vídeos próprios.
 - Legenda opcional em WebVTT por proprietário, validação de texto e horários, faixa acionável no player. Não há transcrição automática por IA.
 - Agenda de 1 minuto a 30 dias; arquivo já enviado ao armazenamento privado, estado scheduled não aparece no feed nem pode ser reproduzido por link. Registro publicado após horário por verificação em requisição autenticada (até 15 s entre verificações enquanto ativo); Render Free pode adormecer, portanto não oferece garantia de publicação pontual. Botão publicar agora apenas para dono ativo e estado scheduled.
 - Migração PostgreSQL aditiva 0019; exportação de dados inclui os novos registros; FK remove legendas/republicações/itens de playlist quando vídeo é excluído. Métricas de republicação agregadas no Estúdio e CSV. Não altera pagamentos ou planos.
 
-### Vértice V7 — Perfil, descoberta e controle do Estúdio
+### YourClips V7 — Perfil, descoberta e controle do Estúdio
 - Foto de perfil opcional, recortada no navegador em JPEG 256×256, com limite de 60 KB antes da remoção de metadados e uma foto por perfil. API autenticada, sem cache persistente, bloqueios respeitados, administradores podem revisar/remover mediante justificativa e auditoria. Exportação de dados inclui a foto.
 - Três posições de vídeos fixados por criador (restrição única no Postgres); somente vídeos publicados aparecem no perfil, ordenados antes dos demais. Fixação de comentário raiz próprio ou de visitante em vídeo do criador, desde que visível, ativo e sem bloqueio. Não altera a moderação.
 - Edição de título/descrição/categoria e permissão de novos comentários sem reenviar nem resetar métricas. Comentários antigos seguem disponíveis conforme regras de moderação. Estúdio com filtro por estado e ordenação por recente, visualizações e curtidas.
 - Explorar por interesses explicitamente selecionados, sem usar histórico para este filtro. Histórico opcional para contas com personalização ativa; mostra maior progresso registrado, não posição exata para continuar. Até 40 itens, filtrados pelas mesmas regras de visibilidade do feed; função limpar preserva curtidas e seguidores.
 - Migração aditiva 0020; dados e plano anteriores preservados. Legendas automáticas por IA, vídeo longo e pagamentos reais continuam fora do escopo.
 
-### Vértice V8 — Capas, biblioteca privada e reprodução
+### YourClips V8 — Capas, biblioteca privada e reprodução
 - Capas JPEG verticais 270×480, até 36 KB antes da limpeza de metadados; geração local a partir do quadro selecionado do arquivo final quando o navegador consegue decodificá-lo. Criação da capa é opcional e nunca bloqueia a publicação. Estúdio permite substituir/remover, e a moderação pode revisar/remover capa com justificativa. Capas autenticadas, sem cache persistente, respeitam bloqueio/visibilidade; fallback para as prévias anteriores nos vídeos sem capa.
 - Limite na beta de 800 capas via posições únicas no banco, além do limite por criador de 100 (verificação antes de inserir). Não são armazenadas cópias do vídeo nem transcodificações adicionais. Duração validada no envio é exibida nos novos vídeos; não inventada para os antigos.
 - Até 12 pastas privadas por perfil, agrupando vídeos salvos, com criação/renomeação/exclusão e retirada de itens. Excluir pasta preserva salvos; dessalvar remove a associação por FK. Nenhum perfil público exibe essas pastas.
@@ -263,3 +263,6 @@
 
 ## V49 — marca YourClips
 - Nova identidade pública, ícones e manifesto do app instalável, páginas públicas, textos da interface, notificações e painéis. Mantidos os mesmos endereços, identificadores técnicos, contas, dados e limites de beta. Sem domínio novo ou alterações financeiras. O nome comercial não substitui o responsável legal.
+
+## V50 — identidade definitiva do YourClips
+- Novo monograma YC, ícones com novo endereço, manifesto sem cache persistente, favicon e título específicos. Mantidas as rotas antigas como aliases para o aplicativo já instalado, com identidade nova, e os identificadores técnicos e dados existentes. Nomes padrão de arquivos e relatórios atualizados.

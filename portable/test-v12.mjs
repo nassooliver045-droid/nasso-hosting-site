@@ -23,7 +23,7 @@ assert.throws(()=>m.v12Plan(clips,[],{...opt,audio:{...opt.audio,size:31*1024*10
 assert.throws(()=>m.v12Plan([{...clips[0],size:120*1024*1024+1}],[],opt));
 const worker=(await import('../dist/server/index.js')).default;
 const html=await(await worker.fetch(new Request('https://vertice.invalid/'),{})).text();
-for(const marker of ['v12ClipFile','v12AudioFile','v12Cues','v12Fullscreen','v12Export','vertice-montagem.webm','v12Reset();v11CameraReset();'])assert(html.includes(marker));
+for(const marker of ['v12ClipFile','v12AudioFile','v12Cues','v12Fullscreen','v12Export','yourclips-montagem.webm','v12Reset();v11CameraReset();'])assert(html.includes(marker));
 new Function(html.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1]);
 console.log('PASS V12: ordered trims, real timeline, fade boundaries, nonoverlapping texts, original templates, size/time caps, custom audio bounds, UI syntax.');
 
@@ -44,5 +44,5 @@ node('v12Open').onclick();assert.equal(busy,true);
 vm.runInContext(`v12Project.clips=[{id:'a',name:'a',url:'blob:a',duration:20,from:0,to:.5,volume:.8,size:1},{id:'b',name:'b',url:'blob:b',duration:20,from:0,to:.5,volume:.4,size:1}];v12Project.cues=[{id:'x',text:'Primeiro',from:0,to:.5,position:'top',style:'yellow'},{id:'y',text:'Segundo',from:.5,to:1,position:'bottom',style:'boxed'}];v12Project.audio={url:'blob:own',name:'Próprio',duration:10,offset:0,volume:.35,size:1};`,ctx);
 await vm.runInContext('v12Run(false)',ctx);assert(played.includes('blob:own')&&played.includes('blob:a')&&played.includes('blob:b'));assert(drawn.includes('blob:a')&&drawn.includes('blob:b'));assert(texts.includes('Primeiro')&&texts.includes('Segundo'));
 await vm.runInContext('v12Run(true)',ctx);
-assert.equal(selected?.name,'vertice-montagem.webm');assert.equal(node('file').required,false);assert.equal(busy,false);assert.equal(vm.runInContext('v12Project',ctx),null);assert(revoked.includes('blob:a')&&revoked.includes('blob:b')&&revoked.includes('blob:own'));assert(tracks.every(t=>t.stopped));assert(Math.abs(repairedDuration-1)<.5);assert(medias.every(m=>m.paused));
+assert.equal(selected?.name,'yourclips-montagem.webm');assert.equal(node('file').required,false);assert.equal(busy,false);assert.equal(vm.runInContext('v12Project',ctx),null);assert(revoked.includes('blob:a')&&revoked.includes('blob:b')&&revoked.includes('blob:own'));assert(tracks.every(t=>t.stopped));assert(Math.abs(repairedDuration-1)<.5);assert(medias.every(m=>m.paused));
 console.log('PASS V12 media harness: ordered playback, local audio, timed text, export selection and cleanup (simulated browser media).');

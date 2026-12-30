@@ -55,7 +55,7 @@ editNode('v11CameraStart').onclick=async()=>{
    try{const elapsed=(state.stopped-state.started)/1000;if(elapsed<.25||elapsed>179.5||!state.chunks.length)throw Error('Grave um trecho válido de pelo menos 0,25 s.');
     const fixed=repairWebmDuration(await new Blob(state.chunks,{type:'video/webm'}).arrayBuffer(),elapsed);if(!alive())return;
     if(fixed.length>40*1024*1024)throw Error('A gravação ultrapassou o limite de 40 MB.');
-    state.chunks=[];state.file=new File([fixed],'vertice-gravacao.webm',{type:'video/webm'});state.url=URL.createObjectURL(state.file);
+    state.chunks=[];state.file=new File([fixed],'yourclips-gravacao.webm',{type:'video/webm'});state.url=URL.createObjectURL(state.file);
     preview.srcObject=null;preview.src=state.url;preview.controls=true;preview.load();v11CameraButtons('ready');v11CameraStatus('Gravação pronta. Confira a prévia e selecione Usar gravação para editar; nada foi enviado.');
    }catch(e){failure(e.message);}
   };

@@ -101,6 +101,7 @@ async function socialApi(req,env,user,u){
 }
 function pageResponse(html,allowCapture=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
+ if(!html.includes('rel="icon"'))html=html.replace('<meta charset="utf-8">','<meta charset="utf-8">'+ '<link rel="icon" type="image/png" href="/yourclips-icon-192.png">');
  return new Response(html.replace('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':allowCapture?'camera=(self), microphone=(self), geolocation=()':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'nonce-"+nonce+"'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'"}});
 }
 async function viewOnce(env,userId,id){
