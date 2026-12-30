@@ -266,3 +266,6 @@
 
 ## V50 — identidade definitiva do YourClips
 - Novo monograma YC, ícones com novo endereço, manifesto sem cache persistente, favicon e título específicos. Mantidas as rotas antigas como aliases para o aplicativo já instalado, com identidade nova, e os identificadores técnicos e dados existentes. Nomes padrão de arquivos e relatórios atualizados.
+
+## V51 — logo escolhida pelo usuário
+- Substituição do monograma pelo símbolo de movimento da opção 1. Novos endereços para ícones, antigos mantidos como aliases. Nenhuma alteração de dados, autenticação, finanças ou permissões.

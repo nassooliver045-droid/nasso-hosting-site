@@ -27,5 +27,5 @@ for(const f of ['worker/ui.html','worker/immersive.js','worker/admin.html','work
 assert.equal(meaningfulName('YourClips'),false);
 assert.equal(meaningfulName('Vértice Labs'),false);
 assert.match(read('worker/sw.js'),/tag:'vertice-activity'/);
-assert.match(read('portable/server.mjs'),/'x-vertice-release':'V(?:49|50)'/);
+assert.match(read('portable/server.mjs'),/'x-vertice-release':'V(?:49|50|51)'/);
 console.log('PASS V49: complete brand, PWA identity/URLs preserved, icon sizes and commercial safeguards.');
