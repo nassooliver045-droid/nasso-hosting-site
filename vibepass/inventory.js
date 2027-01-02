@@ -2,7 +2,7 @@
 const crypto=require('crypto');
 const sandboxFixture=require('./sandbox-fixture');
 // Eventos encerrados: manter histórico, excluir do estoque ativo e impedir novas vendas.
-const ARCHIVED_SKUS=Object.freeze(['sympla-3668006','sympla-3668416','sympla-3668028','sympla-3674004','sympla-3661341']);
+const ARCHIVED_SKUS=Object.freeze(["amore","fullface","festival-verao","copa","raro","sympla-3668006","sympla-3668416","sympla-3668028","sympla-3674004","sympla-3661341","sympla-3657725","sympla-3677026","sympla-3682233","sympla-3661111","sympla-3543836","sympla-3597816","sympla-3601599","sympla-3659332","sympla-3521775","sympla-3567175","sympla-3684054"]);
 const initial=[
 ['amore','Réveillon Amoré 2027','Geral',54880,1199],
 ['fullface','7º Congresso FullFace','Geral',10000,1200],
@@ -31,7 +31,11 @@ const initial=[
 ["sympla-3659332","Réveillon Ephigenia 2027","Geral",null,0],
 ["sympla-3521775","Réveillon da Baía 2027","Geral",null,0],
 ["sympla-3567175","Réveillon Metrópole 2027","Geral",null,0],
-["sympla-3684054","Day One Réveillon","Geral",null,0]
+["sympla-3684054","Day One Réveillon","Geral",null,0],
+["evt-soad-fnm-2027","SYSTEM OF A DOWN + FAITH NO MORE","Geral",null,0],
+["evt-rockfestival-ni-2027","Rock Festival Nova Iguaçu 2027","Geral",null,0],
+["evt-rush-rio-2027","RUSH — Fifty Something Tour","Geral",null,0],
+["evt-carnarildy-2027","Carnarildy 2027","Geral",null,0]
 ];
 module.exports=function inventory(app,pool,identity){
 let init;
